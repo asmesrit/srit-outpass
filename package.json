@@ -6,12 +6,26 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:demo": "node --env-file=.env.local scripts/seed-demo-data.mjs"
   },
   "dependencies": {
+    "@ducanh2912/next-pwa": "^10.2.9",
+    "@hookform/resolvers": "^7.0.16",
+    "@react-pdf/renderer": "^4.9.2",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "firebase": "^13.5.0",
+    "firebase-admin": "^14.6.0",
+    "html5-qrcode": "^2.3.9",
     "next": "16.5.1",
+    "qrcode": "^1.5.4",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.93.0",
+    "react-signature-canvas": "^1.1.0-alpha.2",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

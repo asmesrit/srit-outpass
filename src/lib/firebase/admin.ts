@@ -1,0 +1,35 @@
+import "server-only";
+
+import { type App, cert, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { getStorage } from "firebase-admin/storage";
+
+// Server-only Firebase Admin SDK bootstrap. Importing this from a client
+// component will fail the build (enforced by the `server-only` package) —
+// use `src/lib/firebase/client.ts` on the client instead.
+//
+// FIREBASE_ADMIN_SA_KEY must be the full service account JSON, minified to a
+// single line, e.g. FIREBASE_ADMIN_SA_KEY='{"type":"service_account",...}'.
+// Both the JSON.parse and the cert() call are guarded so that `npm run
+// build` doesn't crash in environments (CI, initial scaffolding) where the
+// env var isn't set yet — firebase-admin's cert() throws synchronously if
+// handed an incomplete object. Without a real key, the admin app
+// initializes with no credentials and simply can't authenticate until one
+// is provided at runtime.
+const serviceAccount = process.env.FIREBASE_ADMIN_SA_KEY
+  ? JSON.parse(process.env.FIREBASE_ADMIN_SA_KEY)
+  : null;
+
+const app: App =
+  getApps().length > 0
+    ? getApps()[0]!
+    : initializeApp(
+        serviceAccount ? { credential: cert(serviceAccount) } : {}
+      );
+
+export const adminAuth = getAuth(app);
+export const adminDb = getFirestore(app);
+export const adminMessaging = getMessaging(app);
+export const adminStorage = getStorage(app);

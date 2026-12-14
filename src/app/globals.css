@@ -3,13 +3,56 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+
+  /* SRIT Hostel Outpass System design tokens */
+  --color-primary: #1a3a52;
+  --color-primary-dark: #122838;
+  --color-primary-light: #2d5370;
+
+  --color-accent: #ff6b35;
+  --color-accent-dark: #e85a28;
+  --color-accent-light: #ff8a5c;
+
+  --color-surface: #f5f7fa;
+  --color-surface-card: #ffffff;
+  --color-surface-border: #e2e8f0;
+
+  --color-success: #2e7d32;
+  --color-danger: #c62828;
+  --color-warning: #f9a825;
+
+  --color-text-primary: #1a2733;
+  --color-text-secondary: #5b6b7a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+  --font-body: var(--font-source-sans);
+
+  /* Re-expose design tokens through @theme so Tailwind generates the
+     color utilities (e.g. bg-primary, text-accent-dark,
+     border-surface-border) from the root values above. */
+  --color-primary: var(--color-primary);
+  --color-primary-dark: var(--color-primary-dark);
+  --color-primary-light: var(--color-primary-light);
+
+  --color-accent: var(--color-accent);
+  --color-accent-dark: var(--color-accent-dark);
+  --color-accent-light: var(--color-accent-light);
+
+  --color-surface: var(--color-surface);
+  --color-surface-card: var(--color-surface-card);
+  --color-surface-border: var(--color-surface-border);
+
+  --color-success: var(--color-success);
+  --color-danger: var(--color-danger);
+  --color-warning: var(--color-warning);
+
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,5 +65,8 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+.font-body {
+  font-family: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
 }

@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import type { UserRole } from "@/lib/types";
+
+// Session cookie lifetime: 5 days, in milliseconds (as required by
+// `adminAuth.createSessionCookie`).
+const SESSION_EXPIRES_IN_MS = 60 * 60 * 24 * 5 * 1000;
+
+const SESSION_COOKIE_NAME = "session";
+
+/**
+ * POST /api/auth/session
+ * Body: { idToken: string }
+ *
+ * Verifies the Firebase ID token for the just-signed-in client, mints a
+ * long-lived session cookie, and sets it as an httpOnly cookie. Returns the
+ * user's `role` (read from `users/{uid}` in Firestore) so the client knows
+ * where to redirect.
+ */
+export async function POST(request: NextRequest) {
+  let idToken: string | undefined;
+  try {
+    const body = (await request.json()) as { idToken?: string };
+    idToken = body.idToken;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  if (!idToken) {
+    return NextResponse.json({ error: "Missing idToken" }, { status: 400 });
+  }
+
+  try {
+    const decoded = await adminAuth.verifyIdToken(idToken);
+
+    const sessionCookie = await adminAuth.createSessionCookie(idToken, {
+      expiresIn: SESSION_EXPIRES_IN_MS,
+    });
+
+    const userSnapshot = await adminDb
+      .collection("users")
+      .doc(decoded.uid)
+      .get();
+
+    if (!userSnapshot.exists) {
+      return NextResponse.json(
+        { error: "No user profile found for this account." },
+        { status: 404 }
+      );
+    }
+
+    const role = userSnapshot.data()?.role as UserRole | undefined;
+    if (!role) {
+      return NextResponse.json(
+        { error: "User profile is missing a role." },
+        { status: 500 }
+      );
+    }
+
+    const response = NextResponse.json({ role });
+    response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: SESSION_EXPIRES_IN_MS / 1000,
+      path: "/",
+    });
+    return response;
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid or expired ID token." },
+      { status: 401 }
+    );
+  }
+}
+
+/**
+ * DELETE /api/auth/session
+ *
+ * Clears the session cookie (logout).
+ */
+export async function DELETE() {
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  });
+  return response;
+}

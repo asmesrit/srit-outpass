@@ -1,0 +1,279 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import clsx from "clsx";
+import { requireRole } from "@/lib/auth/session";
+import { adminDb } from "@/lib/firebase/admin";
+import { StatusBadge } from "@/components/StatusBadge";
+import { canTransition } from "@/lib/outpass/stateMachine";
+import type { Outpass } from "@/lib/types";
+import { CancelButton } from "./CancelButton";
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+type StepState = "done" | "failed" | "pending" | "skipped";
+
+interface Step {
+  label: string;
+  state: StepState;
+}
+
+const PASS_ISSUED_OR_LATER: ReadonlyArray<Outpass["status"]> = [
+  "PASS_ISSUED",
+  "OUT",
+  "RETURNED",
+  "CLOSED_COMPLETED",
+  "OVERDUE",
+];
+
+const TERMINAL_STOPPED: ReadonlyArray<Outpass["status"]> = [
+  "CLOSED_DECLINED",
+  "CLOSED_REJECTED",
+  "CANCELLED",
+];
+
+/**
+ * Builds the vertical stepper steps from the outpass's own approval fields
+ * (not just its current `status` string) so progress already made before a
+ * decline/rejection/cancellation is still shown accurately. The step order
+ * mirrors the happy-path order of ALLOWED_TRANSITIONS in stateMachine.ts:
+ * PENDING_SLOT -> SLOT_ALLOTTED -> PARENT_VERIFIED -> TUTOR_APPROVED ->
+ * DEPUTY_WARDEN_APPROVED -> CHIEF_WARDEN_APPROVED -> PASS_ISSUED -> OUT -> RETURNED.
+ */
+function buildSteps(outpass: Outpass): Step[] {
+  const parentDeclined = outpass.verification.parentResponse === "declined";
+  const parentApproved = outpass.verification.parentResponse === "approved";
+  const tutorRejected = outpass.tutorApproval?.decision === "rejected";
+  const tutorApproved = outpass.tutorApproval?.decision === "approved";
+
+  const steps: Step[] = [
+    { label: "Submitted", state: "done" },
+    {
+      label: "Slot Allotted",
+      state: outpass.slotAllottedAt ? "done" : "pending",
+    },
+    {
+      label: "Parent Verified",
+      state: parentDeclined ? "failed" : parentApproved ? "done" : "pending",
+    },
+    {
+      label: "Tutor Approved",
+      state: tutorRejected ? "failed" : tutorApproved ? "done" : "pending",
+    },
+    {
+      label: "Deputy Warden Approved",
+      state:
+        outpass.deputyWardenApproval?.decision === "approved"
+          ? "done"
+          : "pending",
+    },
+    {
+      label: "Chief Warden Approved",
+      state:
+        outpass.chiefWardenApproval?.decision === "approved"
+          ? "done"
+          : "pending",
+    },
+    {
+      label: "Pass Issued",
+      state:
+        PASS_ISSUED_OR_LATER.includes(outpass.status) || outpass.qrPayloadHash
+          ? "done"
+          : "pending",
+    },
+    {
+      label: "Out",
+      state: outpass.gateExitScan ? "done" : "pending",
+    },
+    {
+      label: "Returned",
+      state:
+        outpass.gateEntryScan || outpass.status === "CLOSED_COMPLETED"
+          ? "done"
+          : "pending",
+    },
+  ];
+
+  // Once a step has failed, or the whole request stopped (declined /
+  // rejected / cancelled), the remaining not-yet-reached steps will never
+  // happen — mark them "skipped" instead of leaving them looking achievable.
+  const hasFailure = steps.some((s) => s.state === "failed");
+  const stopped = hasFailure || TERMINAL_STOPPED.includes(outpass.status);
+  if (stopped) {
+    let pastFailureOrEnd = false;
+    for (const step of steps) {
+      if (step.state === "failed") pastFailureOrEnd = true;
+      else if (pastFailureOrEnd && step.state === "pending") {
+        step.state = "skipped";
+      }
+    }
+    if (!hasFailure) {
+      // Cancelled with no specific failed step: skip everything not done.
+      for (const step of steps) {
+        if (step.state === "pending") step.state = "skipped";
+      }
+    }
+  }
+
+  return steps;
+}
+
+const STEP_DOT_CLASSES: Record<StepState, string> = {
+  done: "bg-success border-success text-white",
+  failed: "bg-danger border-danger text-white",
+  pending: "border-surface-border bg-surface-card text-text-secondary",
+  skipped: "border-surface-border bg-surface text-text-secondary/50",
+};
+
+function StepDot({ state }: { state: StepState }) {
+  return (
+    <span
+      className={clsx(
+        "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold",
+        STEP_DOT_CLASSES[state]
+      )}
+    >
+      {state === "done" ? "✓" : state === "failed" ? "✕" : ""}
+    </span>
+  );
+}
+
+export default async function OutpassDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const user = await requireRole(["student"]);
+
+  const snap = await adminDb.collection("outpasses").doc(id).get();
+  if (!snap.exists) {
+    notFound();
+  }
+
+  const outpass = { id: snap.id, ...snap.data() } as Outpass;
+
+  if (outpass.studentId !== user.uid) {
+    notFound();
+  }
+
+  const steps = buildSteps(outpass);
+  const canCancel = canTransition(outpass.status, "CANCELLED");
+  const showPdfLink = PASS_ISSUED_OR_LATER.includes(outpass.status);
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8">
+      <Link
+        href="/student/history"
+        className="text-sm text-text-secondary hover:text-text-primary"
+      >
+        ← Back to history
+      </Link>
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-text-primary">
+          {outpass.passCode}
+        </h1>
+        <StatusBadge status={outpass.status} />
+      </div>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Details
+        </h2>
+        <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-text-secondary">Reason</dt>
+            <dd className="text-sm font-medium text-text-primary">
+              {outpass.reason}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-text-secondary">Leaving</dt>
+            <dd className="text-sm font-medium text-text-primary">
+              {formatDateTime(outpass.leavingDateTime)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-text-secondary">Expected Return</dt>
+            <dd className="text-sm font-medium text-text-primary">
+              {formatDateTime(outpass.enteringDateTimeExpected)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-text-secondary">Actual Return</dt>
+            <dd className="text-sm font-medium text-text-primary">
+              {formatDateTime(outpass.enteringDateTimeActual)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-text-secondary">Hostel / Room</dt>
+            <dd className="text-sm font-medium text-text-primary">
+              {outpass.studentSnapshot.hostelName} · Room{" "}
+              {outpass.studentSnapshot.roomNo}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Progress
+        </h2>
+        <ol className="mt-4 space-y-0">
+          {steps.map((step, i) => (
+            <li key={step.label} className="relative flex gap-3 pb-6 last:pb-0">
+              {i < steps.length - 1 && (
+                <span
+                  className={clsx(
+                    "absolute left-[11px] top-6 h-full w-0.5",
+                    step.state === "done" ? "bg-success" : "bg-surface-border"
+                  )}
+                />
+              )}
+              <StepDot state={step.state} />
+              <span
+                className={clsx(
+                  "text-sm",
+                  step.state === "skipped"
+                    ? "text-text-secondary/50"
+                    : "text-text-primary"
+                )}
+              >
+                {step.label}
+                {step.state === "failed" && (
+                  <span className="ml-2 text-xs font-medium text-danger">
+                    (not approved)
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        {showPdfLink && (
+          <a
+            href={`/api/pdf/${outpass.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
+          >
+            Download Pass (PDF)
+          </a>
+        )}
+        {canCancel && <CancelButton outpassId={outpass.id} />}
+      </div>
+    </main>
+  );
+}

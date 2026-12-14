@@ -1,0 +1,183 @@
+rules_version = '2';
+
+// Security rules for the SRIT Hostel Outpass Management System.
+//
+// Role model: roles are granted exclusively via Firebase custom claims set
+// server-side (through firebase-admin in a Next.js Server Action) — there
+// are no Cloud Functions in this project. Clients can NEVER elevate their
+// own `role`/`active` status; custom claims are the single source of truth
+// for authorization here.
+//
+// Expected custom claims shape on the auth token:
+//   { role: "student" | "tutor" | "deputy_warden" | "chief_warden" | "security" | "admin" }
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function claimRole() {
+      return request.auth.token.role;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && claimRole() == role;
+    }
+
+    function isStaff() {
+      return isSignedIn() && claimRole() in
+        ["tutor", "deputy_warden", "chief_warden", "security", "admin"];
+    }
+
+    function isApprovalStaff() {
+      return isSignedIn() && claimRole() in
+        ["tutor", "deputy_warden", "chief_warden", "security", "admin"];
+    }
+
+    function isAdmin() {
+      return hasRole("admin");
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---------------------------------------------------------------------
+    // users/{uid}
+    // Profile documents. Role/active are claim-managed, not client-writable.
+    // ---------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isStaff();
+
+      // Students may create their own profile doc on first sign-in, but
+      // may not set themselves up as staff or mark themselves active.
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == "student"
+        && request.resource.data.active == false;
+
+      // Owner may only ever touch "safe" self-service fields. role/active
+      // (and uid) can never be changed by the client — only by a Server
+      // Action using firebase-admin, which bypasses these rules entirely.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name', 'phone', 'signatureUrl', 'fcmTokens',
+                       'registerNumber', 'className', 'year', 'hostelId',
+                       'roomNo', 'floor', 'tutorId', 'parentPhone']);
+
+      allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // hostels/{id}
+    // ---------------------------------------------------------------------
+    match /hostels/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // wardenAssignments/{id}
+    // ---------------------------------------------------------------------
+    match /wardenAssignments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // config/appSettings
+    // ---------------------------------------------------------------------
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // outpasses/{id}
+    // ---------------------------------------------------------------------
+    match /outpasses/{id} {
+      allow read: if isSignedIn() &&
+        (resource.data.studentId == request.auth.uid || isStaff());
+
+      // Student creates their own outpass request, starting life as DRAFT
+      // or immediately PENDING_SLOT.
+      allow create: if hasRole("student")
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.status in ["DRAFT", "PENDING_SLOT"];
+
+      // Updates: gate-keep the sensitive fields (status + gate scans) by
+      // role. Any other field edits (e.g. a student editing `reason` while
+      // still in DRAFT) are left permissive here rather than
+      // over-specified field-by-field.
+      allow update: if isSignedIn() && (
+        // Owning student may still edit their own DRAFT/PENDING_SLOT
+        // request, or cancel it at any point, but cannot self-approve.
+        (
+          resource.data.studentId == request.auth.uid &&
+          request.resource.data.status in
+            ["DRAFT", "PENDING_SLOT", "SLOT_ALLOTTED", "CANCELLED"] &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['tutorApproval', 'deputyWardenApproval',
+                      'chiefWardenApproval', 'gateExitScan', 'gateEntryScan'])
+        ) ||
+
+        // Tutor can only move SLOT_ALLOTTED/PARENT_VERIFIED -> tutor
+        // decision statuses, and only write their own approval record.
+        (
+          hasRole("tutor") &&
+          request.resource.data.status in ["TUTOR_APPROVED", "TUTOR_REJECTED"] &&
+          request.resource.data.tutorApproval.by == request.auth.uid
+        ) ||
+
+        // Deputy warden decision.
+        (
+          hasRole("deputy_warden") &&
+          request.resource.data.status == "DEPUTY_WARDEN_APPROVED" &&
+          request.resource.data.deputyWardenApproval.by == request.auth.uid
+        ) ||
+
+        // Chief warden decision + pass issuance.
+        (
+          hasRole("chief_warden") &&
+          request.resource.data.status in
+            ["CHIEF_WARDEN_APPROVED", "PASS_ISSUED"] &&
+          request.resource.data.chiefWardenApproval.by == request.auth.uid
+        ) ||
+
+        // Security scans the gate on exit/entry and may mark OUT/RETURNED.
+        (
+          hasRole("security") &&
+          request.resource.data.status in ["OUT", "RETURNED"] &&
+          (request.resource.data.gateExitScan.scannedBy == request.auth.uid ||
+           request.resource.data.gateEntryScan.scannedBy == request.auth.uid)
+        ) ||
+
+        // Staff (any approval role) may record parent-verification
+        // outcomes and mark declined/rejected/overdue/completed closures.
+        (
+          isApprovalStaff() &&
+          request.resource.data.status in
+            ["PARENT_VERIFIED", "PARENT_DECLINED", "CLOSED_DECLINED",
+             "CLOSED_REJECTED", "CLOSED_COMPLETED", "OVERDUE", "CANCELLED"]
+        ) ||
+
+        // Admin can always intervene (corrections, support cases).
+        isAdmin()
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // gateLogs/{id}
+    // ---------------------------------------------------------------------
+    match /gateLogs/{id} {
+      allow read: if isStaff();
+      allow create: if hasRole("security");
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "SRIT Hostel Outpass",
+  "short_name": "SRIT Outpass",
+  "description": "Digital outpass request and gate-pass system for SRIT hostels",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f7fa",
+  "theme_color": "#1a3a52",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

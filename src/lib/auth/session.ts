@@ -1,0 +1,68 @@
+import "server-only";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import type { UserProfile, UserRole } from "@/lib/types";
+
+// Server-only session helpers.
+//
+// Two-layer auth design (see also `src/middleware.ts`):
+//   1. Middleware (Edge runtime) only checks that a `session` cookie is
+//      PRESENT, as a fast redirect-to-/login gate. It cannot verify the
+//      cookie because the Firebase Admin SDK needs Node.js APIs that aren't
+//      available at the Edge.
+//   2. Every protected Server Component page/layout MUST additionally call
+//      `requireRole([...])` (or at least `getCurrentUser()`) from this file.
+//      That's where the cookie is actually cryptographically verified via
+//      `adminAuth.verifySessionCookie()` and the caller's role is checked.
+//      Middleware presence-checking alone is NOT real enforcement — treat it
+//      only as a UX shortcut to avoid flashing protected UI before a known
+//      logged-out user bounces to /login.
+
+/**
+ * Reads the `session` cookie, verifies it against Firebase Admin, and
+ * returns the matching `users/{uid}` Firestore document typed as
+ * `UserProfile`. Returns `null` if there is no session cookie, the cookie is
+ * invalid/expired/revoked, or the Firestore user document doesn't exist.
+ * Never throws — safe to call unconditionally at the top of any Server
+ * Component.
+ */
+export async function getCurrentUser(): Promise<UserProfile | null> {
+  try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get("session")?.value;
+    if (!sessionCookie) return null;
+
+    // `true` = check for session revocation on every call.
+    const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+
+    const snapshot = await adminDb.collection("users").doc(decoded.uid).get();
+    if (!snapshot.exists) return null;
+
+    return snapshot.data() as UserProfile;
+  } catch {
+    // Expired/invalid/revoked cookie, or any other verification failure —
+    // treat exactly like "not logged in" rather than letting this throw
+    // into page rendering.
+    return null;
+  }
+}
+
+/**
+ * Guard for protected Server Component pages. Call it at the very top of
+ * the page/layout:
+ *
+ *   const user = await requireRole(["tutor"]);
+ *
+ * Redirects to `/login` if there is no valid session, or if the logged-in
+ * user's role is not in `allowed`. Otherwise returns the verified
+ * `UserProfile` so the page can use it directly.
+ */
+export async function requireRole(allowed: UserRole[]): Promise<UserProfile> {
+  const user = await getCurrentUser();
+  if (!user || !allowed.includes(user.role)) {
+    redirect("/login");
+  }
+  return user;
+}

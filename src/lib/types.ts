@@ -1,0 +1,138 @@
+// Shared TypeScript types for the SRIT Hostel Outpass Management System.
+// Other modules (client/admin Firebase wrappers, server actions, UI) should
+// import types from this file by these exact names.
+
+export type UserRole =
+  | "student"
+  | "tutor"
+  | "deputy_warden"
+  | "chief_warden"
+  | "security"
+  | "admin";
+
+export type AcademicYear = "1" | "2" | "3" | "4";
+
+export interface UserProfile {
+  uid: string;
+  role: UserRole;
+  name: string;
+  email: string;
+  phone: string;
+  signatureUrl: string | null;
+  createdAt: string; // ISO timestamp
+  active: boolean;
+
+  // Optional student fields
+  registerNumber?: string;
+  className?: string;
+  year?: AcademicYear;
+  hostelId?: string;
+  roomNo?: string;
+  floor?: string;
+  tutorId?: string;
+  parentPhone?: string;
+  fcmTokens?: string[];
+
+  // Optional staff fields
+  hostelIds?: string[];
+  designation?: string;
+}
+
+export interface Hostel {
+  id: string;
+  name: string;
+  type: "boys" | "girls";
+}
+
+export interface WardenAssignment {
+  id: string;
+  hostelId: string;
+  year: AcademicYear | "all";
+  wardenUid: string;
+  level: "deputy_warden" | "chief_warden";
+}
+
+export type OutpassStatus =
+  | "DRAFT"
+  | "PENDING_SLOT"
+  | "SLOT_ALLOTTED"
+  | "PARENT_VERIFIED"
+  | "PARENT_DECLINED"
+  | "CLOSED_DECLINED"
+  | "TUTOR_APPROVED"
+  | "TUTOR_REJECTED"
+  | "CLOSED_REJECTED"
+  | "DEPUTY_WARDEN_APPROVED"
+  | "CHIEF_WARDEN_APPROVED"
+  | "PASS_ISSUED"
+  | "OUT"
+  | "RETURNED"
+  | "CLOSED_COMPLETED"
+  | "CANCELLED"
+  | "OVERDUE";
+
+export interface ApprovalRecord {
+  by: string; // uid
+  at: string; // ISO timestamp
+  decision: "approved" | "rejected";
+  signatureUrl: string;
+}
+
+export interface StudentSnapshot {
+  name: string;
+  registerNumber: string;
+  className: string;
+  year: AcademicYear;
+  hostelName: string;
+  roomNo: string;
+  floor: string;
+  parentPhone: string;
+  signatureUrl: string;
+}
+
+export interface GateScan {
+  scannedBy: string;
+  scannedAt: string; // ISO timestamp
+  hostelGateId: string;
+}
+
+export interface OutpassVerification {
+  mode: "manual_call" | "whatsapp";
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+  parentResponse: "approved" | "declined" | null;
+}
+
+export interface Outpass {
+  id: string;
+  passCode: string;
+  studentId: string;
+  studentSnapshot: StudentSnapshot;
+  reason: string;
+  leavingDateTime: string; // ISO timestamp
+  enteringDateTimeExpected: string; // ISO timestamp
+  enteringDateTimeActual: string | null;
+  status: OutpassStatus;
+  phase: 1 | 2 | 3;
+  slotAllottedBy: string | null;
+  slotAllottedAt: string | null;
+  // Optional: the datetime a warden allotted for the parent-verification
+  // call, set by allotSlot() in src/lib/outpass/wardenActions.ts. Added
+  // additively so it doesn't disturb any existing Outpass reads/writes.
+  verificationSlotDateTime?: string;
+  verification: OutpassVerification;
+  tutorApproval: ApprovalRecord | null;
+  deputyWardenApproval: ApprovalRecord | null;
+  chiefWardenApproval: ApprovalRecord | null;
+  qrPayloadHash: string | null;
+  gateExitScan: GateScan | null;
+  gateEntryScan: GateScan | null;
+  createdAt: string; // ISO timestamp
+  updatedAt: string; // ISO timestamp
+}
+
+export interface AppSettings {
+  currentPhase: 1 | 2 | 3;
+  slotDurationMinutes: number;
+  whatsappVerificationEnabled: boolean;
+}
