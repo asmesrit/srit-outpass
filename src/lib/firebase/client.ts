@@ -19,7 +19,12 @@ export const app: FirebaseApp =
   getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
 
 export const auth: Auth = getAuth(app);
-export const db: Firestore = getFirestore(app);
+// This project's Firestore database was provisioned with the database ID
+// "default" (Google's current naming for newly created projects), not the
+// legacy "(default)" that getFirestore(app) assumes when no ID is given —
+// omitting this second argument causes every read/write to fail with
+// NOT_FOUND. Must match src/lib/firebase/admin.ts.
+export const db: Firestore = getFirestore(app, "default");
 export const storage: FirebaseStorage = getStorage(app);
 
 /**

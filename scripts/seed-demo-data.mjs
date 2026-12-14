@@ -18,7 +18,7 @@ import { getFirestore } from "firebase-admin/firestore";
 const DEMO_PASSWORD = "Demo@1234";
 
 function initAdmin() {
-  if (getApps().length) return;
+  if (getApps().length) return getApps()[0];
   const key = process.env.FIREBASE_ADMIN_SA_KEY;
   if (!key) {
     console.error(
@@ -28,7 +28,7 @@ function initAdmin() {
     );
     process.exit(1);
   }
-  initializeApp({ credential: cert(JSON.parse(key)) });
+  return initializeApp({ credential: cert(JSON.parse(key)) });
 }
 
 async function ensureUser(auth, email, displayName) {
@@ -61,9 +61,13 @@ async function assign(db, hostelId, wardenUid, year, level) {
 }
 
 async function main() {
-  initAdmin();
-  const auth = getAuth();
-  const db = getFirestore();
+  const app = initAdmin();
+  const auth = getAuth(app);
+  // This project's Firestore database was provisioned with the database ID
+  // "default" (Google's current naming for newly created projects), not the
+  // legacy "(default)" that getFirestore() assumes when no ID is given —
+  // must match src/lib/firebase/admin.ts and client.ts.
+  const db = getFirestore(app, "default");
 
   console.log("Seeding demo data...\n");
 
