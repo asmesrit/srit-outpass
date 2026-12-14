@@ -1,11 +1,24 @@
 "use server";
 
 import { z } from "zod";
-import { adminDb, adminStorage } from "@/lib/firebase/admin";
+import { adminDb } from "@/lib/firebase/admin";
+
+// Firebase Storage now requires the Blaze (pay-as-you-go) plan even to use
+// its free-tier quota — this project stays on the free Spark plan instead,
+// so a signature is stored as a base64 PNG data URL directly on the
+// Firestore document rather than as a Storage file. A trimmed signature
+// canvas is a few KB to a few tens of KB, nowhere near Firestore's 1MB
+// per-document limit (and it gets embedded up to 4 times per outpass, via
+// the per-approval signatureUrl snapshots — still comfortably under the
+// limit), so this guard is a generous sanity cap, not a tight budget.
+const MAX_DATA_URL_LENGTH = 400_000; // ~290KB of actual image bytes
 
 const saveSignatureSchema = z.object({
   uid: z.string().min(1),
-  dataUrl: z.string().startsWith("data:image/png;base64,"),
+  dataUrl: z
+    .string()
+    .startsWith("data:image/png;base64,")
+    .max(MAX_DATA_URL_LENGTH, "Signature image is too large."),
 });
 
 export type SaveSignatureInput = z.infer<typeof saveSignatureSchema>;
@@ -17,46 +30,29 @@ export type SaveSignatureResult =
 /**
  * Server Action. Input: `{ uid, dataUrl }` where `dataUrl` is a base64 PNG
  * data URL (as produced by `SignatureCanvas.getTrimmedCanvas().toDataURL()`
- * in `src/components/SignaturePad.tsx`). Decodes it, uploads to Firebase
- * Storage at `signatures/{uid}.png`, makes it publicly readable, and
- * updates `users/{uid}.signatureUrl` in Firestore. Returns the public URL.
+ * in `src/components/SignaturePad.tsx`). Stores it directly on
+ * `users/{uid}.signatureUrl` — the field name is kept for compatibility with
+ * every other agent's code that reads it, even though it now holds a data
+ * URL rather than a Storage URL. Both `<img src="...">` and
+ * `@react-pdf/renderer`'s `<Image src="...">` render a data URL exactly like
+ * a normal remote URL, so nothing downstream needs to change.
  */
 export async function saveSignature(
   input: SaveSignatureInput
 ): Promise<SaveSignatureResult> {
   const parsed = saveSignatureSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Invalid signature data submitted." };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Invalid signature data submitted.",
+    };
   }
 
   const { uid, dataUrl } = parsed.data;
 
   try {
-    const base64Data = dataUrl.slice("data:image/png;base64,".length);
-    const buffer = Buffer.from(base64Data, "base64");
-
-    const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
-    const bucket = bucketName
-      ? adminStorage.bucket(bucketName)
-      : adminStorage.bucket();
-
-    const filePath = `signatures/${uid}.png`;
-    const file = bucket.file(filePath);
-
-    await file.save(buffer, {
-      contentType: "image/png",
-      public: true,
-      metadata: {
-        cacheControl: "public, max-age=31536000",
-      },
-    });
-    await file.makePublic();
-
-    const url = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
-
-    await adminDb.collection("users").doc(uid).update({ signatureUrl: url });
-
-    return { ok: true, url };
+    await adminDb.collection("users").doc(uid).update({ signatureUrl: dataUrl });
+    return { ok: true, url: dataUrl };
   } catch {
     return { ok: false, error: "Failed to save signature." };
   }

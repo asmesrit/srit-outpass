@@ -4,7 +4,6 @@ import { type App, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { getStorage } from "firebase-admin/storage";
 
 // Server-only Firebase Admin SDK bootstrap. Importing this from a client
 // component will fail the build (enforced by the `server-only` package) —
@@ -32,4 +31,6 @@ const app: App =
 export const adminAuth = getAuth(app);
 export const adminDb = getFirestore(app);
 export const adminMessaging = getMessaging(app);
-export const adminStorage = getStorage(app);
+// No adminStorage export: Firebase Storage now requires the Blaze plan even
+// for its free-tier quota, which this project avoids (see saveSignature.ts —
+// e-signatures are stored as base64 data URLs directly in Firestore instead).

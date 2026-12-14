@@ -42,7 +42,7 @@ export function SignaturePad({
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded-lg border border-surface-border bg-white p-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- remote Storage URL, not worth next/image config here */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- base64 data URL, not a remote image next/image can optimize */}
           <img
             src={initialSignatureUrl}
             alt="Your saved signature"
