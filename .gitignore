@@ -17,6 +17,12 @@
 /.next/
 /out/
 
+# @ducanh2912/next-pwa generated service worker (regenerated on every build)
+/public/sw.js
+/public/sw.js.map
+/public/workbox-*.js
+/public/workbox-*.js.map
+
 # production
 /build
 
