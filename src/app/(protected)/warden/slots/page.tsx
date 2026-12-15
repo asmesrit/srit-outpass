@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth/session";
 import { getOutpassesForWarden } from "@/lib/warden/routing";
 import { EmptyState } from "@/components/EmptyState";
+import { formatDateTime } from "@/lib/formatDate";
 import { SlotForm } from "./SlotForm";
 
 export default async function WardenSlotsPage() {
@@ -39,7 +40,7 @@ export default async function WardenSlotsPage() {
               </p>
               <p className="mt-2 text-sm text-text-primary">Reason: {outpass.reason}</p>
               <p className="text-xs text-text-secondary">
-                Wants to leave {new Date(outpass.leavingDateTime).toLocaleString()}
+                Wants to leave {formatDateTime(outpass.leavingDateTime)}
               </p>
 
               <SlotForm outpassId={outpass.id} />

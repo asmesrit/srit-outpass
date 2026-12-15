@@ -2,20 +2,9 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { GateScanForm } from "./GateScanForm";
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export default async function SecurityManualGatePage() {
   await requireRole(["security"]);

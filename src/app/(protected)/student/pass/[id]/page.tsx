@@ -5,20 +5,9 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { canTransition } from "@/lib/outpass/stateMachine";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  } catch {
-    return iso;
-  }
-}
 
 type StepState = "done" | "failed" | "pending" | "skipped";
 

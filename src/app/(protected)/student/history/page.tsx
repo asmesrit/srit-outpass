@@ -2,18 +2,8 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
-
-function formatDateTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  } catch {
-    return iso;
-  }
-}
 
 export default async function OutpassHistoryPage() {
   const user = await requireRole(["student"]);

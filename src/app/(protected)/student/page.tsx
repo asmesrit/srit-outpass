@@ -5,6 +5,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 
 export default async function StudentDashboardPage() {
@@ -53,7 +54,7 @@ export default async function StudentDashboardPage() {
             <div>
               <dt className="text-xs text-text-secondary">Leaving</dt>
               <dd className="font-medium text-text-primary">
-                {new Date(activePass.leavingDateTime).toLocaleString()}
+                {formatDateTime(activePass.leavingDateTime)}
               </dd>
             </div>
           </dl>
@@ -105,7 +106,7 @@ export default async function StudentDashboardPage() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-text-primary">{o.reason}</p>
                     <p className="text-xs text-text-secondary">
-                      {new Date(o.createdAt).toLocaleDateString()}
+                      {formatDate(o.createdAt)}
                     </p>
                   </div>
                   <StatusBadge status={o.status} />

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { ApproveAction } from "./ApproveAction";
 
@@ -28,7 +29,7 @@ function ApprovalRow({
         <span className="text-sm font-medium text-text-primary">{label}</span>
         <p className="text-xs text-text-secondary">
           {approval.decision === "approved" ? "Approved" : "Rejected"} ·{" "}
-          {new Date(approval.at).toLocaleString()}
+          {formatDateTime(approval.at)}
         </p>
       </div>
       {approval.signatureUrl && (
@@ -104,7 +105,7 @@ export default async function WardenApprovePage({
           <div>
             <dt className="text-xs text-text-secondary">Leaving</dt>
             <dd className="text-sm font-medium text-text-primary">
-              {new Date(outpass.leavingDateTime).toLocaleString()}
+              {formatDateTime(outpass.leavingDateTime)}
             </dd>
           </div>
         </dl>

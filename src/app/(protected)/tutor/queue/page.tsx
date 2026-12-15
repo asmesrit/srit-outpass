@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass, UserProfile } from "@/lib/types";
 import { TutorQueueCard } from "./TutorQueueCard";
 
@@ -92,13 +93,13 @@ export default async function TutorQueuePage() {
                 <div>
                   <dt className="text-xs text-text-secondary">Leaving</dt>
                   <dd className="text-text-primary">
-                    {new Date(outpass.leavingDateTime).toLocaleString()}
+                    {formatDateTime(outpass.leavingDateTime)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-text-secondary">Expected Return</dt>
                   <dd className="text-text-primary">
-                    {new Date(outpass.enteringDateTimeExpected).toLocaleString()}
+                    {formatDateTime(outpass.enteringDateTimeExpected)}
                   </dd>
                 </div>
               </dl>

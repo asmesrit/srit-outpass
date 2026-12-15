@@ -1,4 +1,5 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { formatDateTime } from "@/lib/formatDate";
 import type { ApprovalRecord, Outpass } from "@/lib/types";
 
 // Printable 3-copy outpass PDF, mirroring the original paper form's layout:
@@ -121,18 +122,6 @@ const styles = StyleSheet.create({
   },
 });
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function Field({ label, value, full }: { label: string; value: string; full?: boolean }) {
   return (

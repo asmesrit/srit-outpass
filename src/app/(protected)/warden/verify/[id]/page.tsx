@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { VerifyActions } from "./VerifyActions";
 
@@ -50,13 +51,13 @@ export default async function WardenVerifyPage({
           <div className="rounded-md bg-surface p-3">
             <p className="text-xs text-text-secondary">Leaving</p>
             <p className="text-sm font-medium text-text-primary">
-              {new Date(outpass.leavingDateTime).toLocaleString()}
+              {formatDateTime(outpass.leavingDateTime)}
             </p>
           </div>
           <div className="rounded-md bg-surface p-3">
             <p className="text-xs text-text-secondary">Expected Return</p>
             <p className="text-sm font-medium text-text-primary">
-              {new Date(outpass.enteringDateTimeExpected).toLocaleString()}
+              {formatDateTime(outpass.enteringDateTimeExpected)}
             </p>
           </div>
           <div className="rounded-md bg-surface p-3">
