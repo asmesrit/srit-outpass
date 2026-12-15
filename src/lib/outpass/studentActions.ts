@@ -166,6 +166,22 @@ export async function createOutpass(
     console.error("createOutpass: failed to notify wardens", err);
   }
 
+  // Tutor approval doesn't wait on slot allotment or parent verification
+  // (see stateMachine.ts), so the tutor can act the moment this is
+  // submitted — notify them right away rather than only once the parent
+  // track completes.
+  if (user.tutorId) {
+    try {
+      await sendPushToUsers([user.tutorId], {
+        title: "New outpass request",
+        body: `${user.name} is awaiting your approval`,
+        data: { url: "/tutor/queue" },
+      });
+    } catch (err) {
+      console.error("createOutpass: failed to notify tutor", err);
+    }
+  }
+
   return { ok: true, id: docRef.id };
   } catch (err) {
     return toActionResult(err);

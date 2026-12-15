@@ -24,7 +24,9 @@ export function TutorQueueCard({ outpassId }: { outpassId: string }) {
   if (done) {
     return (
       <p className="mt-4 text-sm font-medium text-text-secondary">
-        {done === "approved" ? "Approved — forwarded to the deputy warden." : "Rejected."}
+        {done === "approved"
+          ? "Approved. This will move to the deputy warden once parent verification is also complete."
+          : "Rejected."}
       </p>
     );
   }

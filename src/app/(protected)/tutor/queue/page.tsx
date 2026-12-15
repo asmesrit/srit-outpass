@@ -9,16 +9,23 @@ import { TutorQueueCard } from "./TutorQueueCard";
 export default async function TutorQueuePage() {
   const user = await requireRole(["tutor"]);
 
-  // Outpasses can't be queried by tutorId directly (tutorId lives on the
-  // student's user doc, not on the outpass), so fetch every PARENT_VERIFIED
-  // outpass and filter in JS by checking each student's tutorId. Fine at
-  // pilot scale (one class's worth of pending approvals at a time).
+  // Tutor approval doesn't wait on parent verification (the two are
+  // independent tracks — see stateMachine.ts), so a request shows up here
+  // the moment it's submitted, not just once PARENT_VERIFIED. We fetch
+  // every outpass still pre-TUTOR_APPROVED and drop any the tutor has
+  // already decided on (status may not have moved yet if the parent track
+  // is still pending). Outpasses can't be queried by tutorId directly
+  // (tutorId lives on the student's user doc, not on the outpass), so we
+  // also filter in JS by checking each student's tutorId. Fine at pilot
+  // scale (one class's worth of pending approvals at a time).
   const snap = await adminDb
     .collection("outpasses")
-    .where("status", "==", "PARENT_VERIFIED")
+    .where("status", "in", ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED"])
     .get();
 
-  const candidates = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
+  const candidates = snap.docs
+    .map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass)
+    .filter((o) => !o.tutorApproval);
 
   // One batched read for every candidate's student doc instead of N
   // separate round trips — matters a lot once the function and the
@@ -43,8 +50,8 @@ export default async function TutorQueuePage() {
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Outpass requests whose parent verification is complete and are now
-            awaiting your approval.
+            Outpass requests from your students awaiting your approval. You
+            can approve before or after the warden's parent verification.
           </p>
         </div>
         {myOutpasses.length > 0 && (
