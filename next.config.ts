@@ -49,13 +49,20 @@ const nextConfig: NextConfig = {
 const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
-  // The default plugin config caches the `/` start_url as a NetworkFirst
-  // fallback — but `/` here is a pure auth-state redirect (to a role's
-  // dashboard or /login), not stable content, so a cached fallback copy of
-  // it is actively wrong to ever serve. Every other route still gets the
-  // plugin's sensible NetworkFirst-for-pages / CacheFirst-for-hashed-assets
-  // defaults.
+  // `/` here is a pure auth-state redirect (to a role's dashboard or
+  // /login), not stable content, so a cached fallback copy of it is
+  // actively wrong to ever serve. cacheStartUrl: false alone doesn't
+  // actually stop this: the plugin's "dynamicStartUrl" feature (default
+  // on) unconditionally registers a NetworkFirst route for the start URL
+  // using `nextConfig.basePath` — directly, not the plugin's own
+  // normalized "basePath || '/'" fallback used everywhere else — so with
+  // no basePath configured (our case), that registration's urlPattern is
+  // literally `undefined`, which Workbox then resolves to the URL
+  // ".../undefined". That's exactly the 404 the installed app hit on
+  // every launch. Turning the whole feature off removes the bad
+  // registration entirely; we don't need any start-url rewriting anyway.
   cacheStartUrl: false,
+  dynamicStartUrl: false,
 });
 
 export default withPWA(nextConfig);
