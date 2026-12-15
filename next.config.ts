@@ -49,6 +49,13 @@ const nextConfig: NextConfig = {
 const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
+  // The default plugin config caches the `/` start_url as a NetworkFirst
+  // fallback — but `/` here is a pure auth-state redirect (to a role's
+  // dashboard or /login), not stable content, so a cached fallback copy of
+  // it is actively wrong to ever serve. Every other route still gets the
+  // plugin's sensible NetworkFirst-for-pages / CacheFirst-for-hashed-assets
+  // defaults.
+  cacheStartUrl: false,
 });
 
 export default withPWA(nextConfig);
