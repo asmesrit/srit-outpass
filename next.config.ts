@@ -63,6 +63,25 @@ const withPWA = withPWAInit({
   // registration entirely; we don't need any start-url rewriting anyway.
   cacheStartUrl: false,
   dynamicStartUrl: false,
+  // Custom runtimeCaching rules are checked in registration order and run
+  // ALONGSIDE the plugin's defaults (extendDefaultRuntimeCaching: true,
+  // a top-level option, NOT nested under workboxOptions) rather than
+  // replacing them — without it, the rule below would become the ONLY
+  // runtime-caching rule in the whole service worker.
+  extendDefaultRuntimeCaching: true,
+  workboxOptions: {
+    runtimeCaching: [
+      {
+        // The default `/api/*` rule is NetworkFirst with a 10s timeout,
+        // which falls back to a cached response (for up to 24h) if a slow
+        // cold-start PDF render exceeds that — serving a stale/outdated
+        // pass PDF is worse than a failed request here, so this route
+        // always hits the network, never the cache.
+        urlPattern: /\/api\/pdf\/.*/,
+        handler: "NetworkOnly",
+      },
+    ],
+  },
 });
 
 export default withPWA(nextConfig);

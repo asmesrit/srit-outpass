@@ -58,8 +58,14 @@ async function main() {
 
     const roles = [data.role];
     try {
-      await doc.ref.update({ roles });
+      // Claims first, Firestore write last: the idempotency check above
+      // only looks at the Firestore `roles` field, so if this fails
+      // partway through, the Firestore write must be the one that didn't
+      // happen yet — otherwise a claims failure after a successful
+      // Firestore write would get silently skipped (mistaken for "already
+      // migrated") on every future re-run, never retried.
       await auth.setCustomUserClaims(doc.id, { roles });
+      await doc.ref.update({ roles });
       console.log(`Migrated ${doc.id} (${data.email ?? data.name ?? "?"}) -> roles: ${JSON.stringify(roles)}`);
       migrated += 1;
     } catch (err) {

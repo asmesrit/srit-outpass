@@ -107,7 +107,15 @@ export default async function AdminUsersPage() {
                     {u.registerNumber ?? u.email}
                   </td>
                   <td className="px-4 py-2 text-text-primary">
-                    <EditRolesControl uid={u.uid} roles={u.roles} />
+                    {/* Role-editing only covers staff roles (tutor/warden/
+                        security/print_shop/admin) — student accounts are
+                        self-onboarded and not meant to be reassigned here,
+                        so just show their role as text. */}
+                    {u.roles.includes("student") ? (
+                      formatRoles(u.roles)
+                    ) : (
+                      <EditRolesControl uid={u.uid} roles={u.roles} />
+                    )}
                   </td>
                   <td className="px-4 py-2 text-text-secondary">
                     {u.hostelId ?? u.hostelIds?.join(", ") ?? "—"}

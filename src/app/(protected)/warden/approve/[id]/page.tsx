@@ -5,7 +5,8 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDateTime } from "@/lib/formatDate";
-import type { Outpass } from "@/lib/types";
+import { isWardenResponsibleFor } from "@/lib/warden/routing";
+import type { AcademicYear, Outpass, UserProfile } from "@/lib/types";
 import { ApproveAction } from "./ApproveAction";
 
 function ApprovalRow({
@@ -58,13 +59,28 @@ export default async function WardenApprovePage({
   if (!snap.exists) notFound();
   const outpass = { id: snap.id, ...snap.data() } as Outpass;
 
-  // A person can hold both warden levels — figure out which capacity (if
-  // any) applies to THIS outpass from its current status, rather than
-  // assuming a single role.
+  // A person can hold both warden levels, possibly for DIFFERENT
+  // hostels/years (e.g. chief warden for Hostel A, deputy warden for
+  // Hostel B) — so it's not enough to check the role and status alone;
+  // also confirm this specific warden is actually responsible for THIS
+  // student's hostel/year at the matching level, same as the server
+  // actions do, so the button never appears active for something that
+  // would then fail on click.
+  const studentSnap = await adminDb.collection("users").doc(outpass.studentId).get();
+  const student = studentSnap.data() as UserProfile | undefined;
+  const hostelId = student?.hostelId;
+  const year = (student?.year ?? outpass.studentSnapshot.year) as AcademicYear;
+
   const canActAsDeputy =
-    user.roles.includes("deputy_warden") && outpass.status === "TUTOR_APPROVED";
+    user.roles.includes("deputy_warden") &&
+    outpass.status === "TUTOR_APPROVED" &&
+    !!hostelId &&
+    (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
   const canActAsChief =
-    user.roles.includes("chief_warden") && outpass.status === "DEPUTY_WARDEN_APPROVED";
+    user.roles.includes("chief_warden") &&
+    outpass.status === "DEPUTY_WARDEN_APPROVED" &&
+    !!hostelId &&
+    (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
   const canAct = canActAsDeputy || canActAsChief;
   const actingRole: "deputy_warden" | "chief_warden" = canActAsChief
     ? "chief_warden"

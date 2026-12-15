@@ -8,6 +8,15 @@ interface StatusGroup {
   title: string;
   description: string;
   href: (outpass: Outpass) => string;
+  // Which of the warden's assignment combos count for this group. Leave
+  // undefined for statuses where either level may act (allotSlot /
+  // markVerified both accept deputy_warden OR chief_warden) — but
+  // TUTOR_APPROVED/DEPUTY_WARDEN_APPROVED are gated to exactly one level
+  // server-side (approveAsDeputyWarden / approveAsChiefWarden), so a warden
+  // covering one hostel as chief and a different one as deputy must not
+  // see the other level's items here (see getOutpassesForWarden's doc
+  // comment in src/lib/warden/routing.ts).
+  level?: "deputy_warden" | "chief_warden";
 }
 
 const DEPUTY_GROUPS: StatusGroup[] = [
@@ -28,6 +37,7 @@ const DEPUTY_GROUPS: StatusGroup[] = [
     title: "Needs your approval",
     description: "Tutor has approved — awaiting deputy warden sign-off.",
     href: (o) => `/warden/approve/${o.id}`,
+    level: "deputy_warden",
   },
 ];
 
@@ -37,6 +47,7 @@ const CHIEF_GROUPS: StatusGroup[] = [
     title: "Needs your final approval",
     description: "Deputy warden has approved — awaiting chief warden sign-off.",
     href: (o) => `/warden/approve/${o.id}`,
+    level: "chief_warden",
   },
 ];
 
@@ -53,7 +64,7 @@ export default async function WardenDashboardPage() {
   const groupsWithOutpasses = await Promise.all(
     groups.map(async (group) => ({
       group,
-      outpasses: await getOutpassesForWarden(user.uid, group.status),
+      outpasses: await getOutpassesForWarden(user.uid, group.status, group.level),
     }))
   );
 

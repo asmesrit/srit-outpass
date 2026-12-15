@@ -66,8 +66,19 @@ export async function isWardenResponsibleFor(
 
 /**
  * Dashboard helper: returns every outpass with the given `status` that
- * falls within `wardenUid`'s assigned (hostelId, year) combos, at any
- * level they hold.
+ * falls within `wardenUid`'s assigned (hostelId, year) combos.
+ *
+ * `level` restricts which of the warden's combos count, and MUST be passed
+ * for any status whose approval action only checks one level server-side
+ * (`TUTOR_APPROVED` -> approveAsDeputyWarden, `DEPUTY_WARDEN_APPROVED` ->
+ * approveAsChiefWarden, both in wardenActions.ts). Without it, a warden who
+ * covers one hostel as chief and a different hostel as deputy would see
+ * (and get an active-looking "Sign & Approve" button for) items they
+ * aren't actually authorized to act on — the UI would show it, the
+ * server-side `isWardenResponsibleFor` check would then correctly reject
+ * it, but only after a confusing failed click. Leave `level` undefined
+ * only for statuses like `PENDING_SLOT`/`SLOT_ALLOTTED` where
+ * allotSlot()/markVerified() deliberately let either level act.
  *
  * NOTE on scale: Firestore can't join `wardenAssignments` and `outpasses`
  * server-side in one query, and `Outpass.studentSnapshot` only stores
@@ -83,16 +94,18 @@ export async function isWardenResponsibleFor(
  */
 export async function getOutpassesForWarden(
   wardenUid: string,
-  status: OutpassStatus
+  status: OutpassStatus,
+  level?: "deputy_warden" | "chief_warden"
 ): Promise<Outpass[]> {
   const assignmentsSnap = await adminDb
     .collection("wardenAssignments")
     .where("wardenUid", "==", wardenUid)
     .get();
 
-  const combos = assignmentsSnap.docs.map(
-    (doc) => doc.data() as WardenAssignmentDoc
-  );
+  let combos = assignmentsSnap.docs.map((doc) => doc.data() as WardenAssignmentDoc);
+  if (level) {
+    combos = combos.filter((combo) => combo.level === level);
+  }
   if (combos.length === 0) return [];
 
   const outpassesSnap = await adminDb

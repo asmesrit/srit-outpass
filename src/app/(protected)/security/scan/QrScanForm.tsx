@@ -96,10 +96,17 @@ export function QrScanForm() {
       cancelled = true;
       const scanner = scannerRef.current;
       if (scanner) {
-        scanner
-          .stop()
-          .catch(() => {})
-          .finally(() => scanner.clear());
+        // Html5Qrcode.stop() throws SYNCHRONOUSLY (before returning a
+        // Promise) if the scanner never reached the "scanning" state yet —
+        // e.g. the camera was still initializing, or start() failed/was
+        // still pending when this cleanup ran. That's the common case for
+        // navigating away quickly, so this must be a try/catch, not just a
+        // .catch() on the returned promise.
+        try {
+          scanner.stop().catch(() => {}).finally(() => scanner.clear());
+        } catch {
+          scanner.clear();
+        }
       }
     };
   }, []);
