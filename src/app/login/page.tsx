@@ -29,7 +29,7 @@ export default function LoginPage() {
       // (no users/{uid} profile yet) — send them to sign-up to complete it
       // instead of erroring, since clicking "Sign in" instead of "Sign up"
       // is an easy mistake for a first-time student to make.
-      router.push(role ? ROLE_HOME_ROUTES[role] : "/signup");
+      router.push((role && ROLE_HOME_ROUTES[role]) || "/signup");
     } catch {
       setError("Google sign-in failed. Please try again.");
       setLoading(null);
@@ -43,7 +43,7 @@ export default function LoginPage() {
     try {
       await signInWithIdentifier(identifier, password);
       const role = await establishSession();
-      router.push(role ? ROLE_HOME_ROUTES[role] : "/signup");
+      router.push((role && ROLE_HOME_ROUTES[role]) || "/signup");
     } catch (err) {
       setError(
         err instanceof Error && err.message

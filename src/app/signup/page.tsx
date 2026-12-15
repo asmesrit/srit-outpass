@@ -37,7 +37,7 @@ export default function SignupPage() {
       const role = await establishSession();
 
       if (result.status === "existing") {
-        router.push(role ? ROLE_HOME_ROUTES[role] : "/login");
+        router.push((role && ROLE_HOME_ROUTES[role]) || "/login");
       } else {
         router.push("/signup/profile");
       }

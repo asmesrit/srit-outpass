@@ -54,7 +54,7 @@ export function SignatureCapture({
         </div>
         <button
           type="button"
-          onClick={() => router.push(ROLE_HOME_ROUTES[role])}
+          onClick={() => router.push(ROLE_HOME_ROUTES[role] || "/login")}
           className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"
         >
           Continue

@@ -13,7 +13,7 @@ export default async function OnboardingProfilePage() {
     // some point — in that second case send them to their actual dashboard
     // instead of back to the signup entry.
     const existingUser = await getCurrentUser();
-    if (existingUser) redirect(ROLE_HOME_ROUTES[existingUser.role]);
+    if (existingUser) redirect(ROLE_HOME_ROUTES[existingUser.role] || "/login");
     redirect("/signup");
   }
 
