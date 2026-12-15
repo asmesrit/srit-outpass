@@ -46,6 +46,27 @@ export async function signInWithRegisterNumber(
   );
 }
 
+/**
+ * Signs in with any supported login identifier — register number, phone
+ * number, username, or real email — + password. Resolves the identifier to
+ * the account's actual Firebase Auth email via the `resolveLoginEmail`
+ * server action first (students sign in with a synthetic email under the
+ * hood; staff use their real one), then signs in with that email. Does NOT
+ * establish a server session by itself; call `establishSession()`
+ * immediately after.
+ */
+export async function signInWithIdentifier(
+  identifier: string,
+  password: string
+): Promise<void> {
+  const { resolveLoginEmail } = await import("@/lib/auth/resolveLoginEmail");
+  const result = await resolveLoginEmail(identifier);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  await signInWithEmailAndPassword(auth, result.email, password);
+}
+
 export interface RegisterWithRegisterNumberParams {
   registerNumber: string;
   password: string;
@@ -96,7 +117,7 @@ export async function registerWithRegisterNumber(
 /** Role -> post-login landing page, shared by `establishSession()` and the
  * signature page's "Continue" button so the mapping stays in one place. */
 export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
-  student: "/student/new",
+  student: "/student",
   tutor: "/tutor/queue",
   deputy_warden: "/warden/dashboard",
   chief_warden: "/warden/dashboard",

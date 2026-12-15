@@ -65,9 +65,21 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'phone', 'signatureUrl', 'fcmTokens',
                        'registerNumber', 'className', 'year', 'hostelId',
-                       'roomNo', 'floor', 'tutorId', 'parentPhone']);
+                       'roomNo', 'floor', 'tutorId', 'parentPhone', 'username']);
 
       allow delete: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // usernames/{username}
+    // Reservation docs enforcing username uniqueness (see
+    // src/lib/auth/username.ts). Only ever written via a Server Action
+    // using firebase-admin, which bypasses these rules — no client path
+    // needs to touch this collection directly.
+    // ---------------------------------------------------------------------
+    match /usernames/{username} {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
 
     // ---------------------------------------------------------------------

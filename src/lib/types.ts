@@ -21,6 +21,11 @@ export interface UserProfile {
   signatureUrl: string | null;
   createdAt: string; // ISO timestamp
   active: boolean;
+  // Optional alternate login identifier the user can set from their profile
+  // (lowercase, unique — enforced via a usernames/{username} reservation
+  // doc, see src/lib/auth/username.ts). Lets them sign in with a memorable
+  // handle instead of their register number/email/phone.
+  username?: string;
 
   // Optional student fields
   registerNumber?: string;

@@ -29,6 +29,21 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Firebase Auth's signInWithPopup (Google sign-in) needs to poll the
+  // popup window's `closed` property to detect cancellation. The default
+  // Cross-Origin-Opener-Policy ("same-origin") blocks that cross-window
+  // access even though it's not a security issue here — this relaxed value
+  // is Google's own documented fix for exactly this warning/breakage.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+        ],
+      },
+    ];
+  },
 };
 
 const withPWA = withPWAInit({

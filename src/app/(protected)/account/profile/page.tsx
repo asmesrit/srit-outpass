@@ -1,0 +1,101 @@
+import Link from "next/link";
+import { requireRole } from "@/lib/auth/session";
+import { adminDb } from "@/lib/firebase/admin";
+import { ProfileForm } from "./ProfileForm";
+import { UsernameForm } from "./UsernameForm";
+
+const ROLE_LABELS: Record<string, string> = {
+  student: "Student",
+  tutor: "Tutor",
+  deputy_warden: "Deputy Warden",
+  chief_warden: "Chief Warden",
+  security: "Security",
+  admin: "Admin",
+};
+
+export default async function ProfilePage() {
+  const user = await requireRole([
+    "student",
+    "tutor",
+    "deputy_warden",
+    "chief_warden",
+    "security",
+    "admin",
+  ]);
+
+  let hostelName: string | null = null;
+  if (user.hostelId) {
+    const hostelSnap = await adminDb.collection("hostels").doc(user.hostelId).get();
+    hostelName = (hostelSnap.data()?.name as string | undefined) ?? null;
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-8">
+      <h1 className="text-2xl font-semibold text-text-primary">My Profile</h1>
+      <p className="mt-1 text-sm text-text-secondary">
+        View your account details and update the fields you're allowed to change.
+      </p>
+
+      {user.role === "student" && (
+        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Institutional Details
+          </h2>
+          <p className="mt-1 text-xs text-text-secondary">
+            These are managed by your institution — contact the admin office to correct them.
+          </p>
+          <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+            <InfoRow label="Register Number" value={user.registerNumber} />
+            <InfoRow label="Class" value={user.className} />
+            <InfoRow label="Year" value={user.year} />
+            <InfoRow label="Hostel" value={hostelName} />
+          </dl>
+        </section>
+      )}
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Account
+        </h2>
+        <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <InfoRow label="Role" value={ROLE_LABELS[user.role] ?? user.role} />
+          <InfoRow label="Login Email" value={user.email} />
+        </dl>
+        <p className="mt-3 text-xs text-text-secondary">
+          Need to change your signature?{" "}
+          <Link href="/account/signature" className="font-medium text-primary hover:underline">
+            Redraw it here
+          </Link>
+          .
+        </p>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Editable Details
+        </h2>
+        <div className="mt-4">
+          <ProfileForm user={user} />
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Login Username
+        </h2>
+        <div className="mt-3">
+          <UsernameForm currentUsername={user.username} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-text-secondary">{label}</dt>
+      <dd className="text-sm font-medium text-text-primary">{value || "—"}</dd>
+    </div>
+  );
+}

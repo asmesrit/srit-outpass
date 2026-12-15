@@ -7,14 +7,14 @@ import {
   ROLE_HOME_ROUTES,
   establishSession,
   signInWithGoogle,
-  signInWithRegisterNumber,
+  signInWithIdentifier,
 } from "@/lib/firebase/auth-helpers";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [registerNumber, setRegisterNumber] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState<"google" | "register" | null>(null);
+  const [loading, setLoading] = useState<"google" | "password" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleGoogleSignIn() {
@@ -30,16 +30,20 @@ export default function LoginPage() {
     }
   }
 
-  async function handleRegisterNumberSignIn(e: React.FormEvent) {
+  async function handlePasswordSignIn(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setLoading("register");
+    setLoading("password");
     try {
-      await signInWithRegisterNumber(registerNumber, password);
+      await signInWithIdentifier(identifier, password);
       const role = await establishSession();
       router.push(ROLE_HOME_ROUTES[role]);
-    } catch {
-      setError("Invalid register number or password.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Invalid login or password."
+      );
       setLoading(null);
     }
   }
@@ -77,22 +81,23 @@ export default function LoginPage() {
           <div className="h-px flex-1 bg-surface-border" />
         </div>
 
-        <form onSubmit={handleRegisterNumberSignIn} className="flex flex-col gap-4">
+        <form onSubmit={handlePasswordSignIn} className="flex flex-col gap-4">
           <div>
             <label
-              htmlFor="registerNumber"
+              htmlFor="identifier"
               className="mb-1 block text-sm font-medium text-text-primary"
             >
-              Register Number
+              Register Number / Email / Mobile / Username
             </label>
             <input
-              id="registerNumber"
+              id="identifier"
               type="text"
               required
-              value={registerNumber}
-              onChange={(e) => setRegisterNumber(e.target.value)}
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className="w-full rounded-md border border-surface-border px-3 py-2 text-sm text-text-primary outline-none focus:border-primary"
-              placeholder="e.g. 21CS001"
+              placeholder="e.g. 21CS001, you@sritcbe.ac.in, or 98765xxxxx"
             />
           </div>
           <div>
@@ -106,6 +111,7 @@ export default function LoginPage() {
               id="password"
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-md border border-surface-border px-3 py-2 text-sm text-text-primary outline-none focus:border-primary"
@@ -116,7 +122,7 @@ export default function LoginPage() {
             disabled={loading !== null}
             className="mt-2 w-full rounded-md bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark disabled:opacity-50"
           >
-            {loading === "register" ? "Signing in..." : "Sign in"}
+            {loading === "password" ? "Signing in..." : "Sign in"}
           </button>
         </form>
 

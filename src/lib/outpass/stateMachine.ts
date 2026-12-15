@@ -33,6 +33,13 @@ export const ALLOWED_TRANSITIONS: Record<OutpassStatus, OutpassStatus[]> = {
   OVERDUE: ["RETURNED", "CLOSED_COMPLETED", "CANCELLED"],
 };
 
+/** Returns true if `status` is a terminal state (no further transitions
+ * allowed) — closed/completed/rejected/declined/cancelled. Useful for
+ * "do I have an active outpass right now" checks. */
+export function isTerminalStatus(status: OutpassStatus): boolean {
+  return ALLOWED_TRANSITIONS[status].length === 0;
+}
+
 /** Returns true if `from -> to` is a legal status transition. */
 export function canTransition(from: OutpassStatus, to: OutpassStatus): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
