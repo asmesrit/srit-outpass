@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
@@ -28,7 +29,15 @@ import type { UserProfile, UserRole } from "@/lib/types";
  * Never throws — safe to call unconditionally at the top of any Server
  * Component.
  */
-export async function getCurrentUser(): Promise<UserProfile | null> {
+// Wrapped in React's per-request cache: the (protected) layout and every
+// nested page each call getCurrentUser()/requireRole() independently, which
+// without this would mean two full round trips (one session-cookie
+// verification against Firebase Auth + one Firestore read) for the exact
+// same user on every single navigation. cache() makes every call within one
+// request share the same in-flight/resolved promise. This matters a lot
+// more than usual here since the deployed function and Firestore aren't in
+// the same region (see vercel.json) — each round trip is expensive.
+export const getCurrentUser = cache(async (): Promise<UserProfile | null> => {
   try {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get("session")?.value;
@@ -47,7 +56,7 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
     // into page rendering.
     return null;
   }
-}
+});
 
 /**
  * Guard for protected Server Component pages. Call it at the very top of
