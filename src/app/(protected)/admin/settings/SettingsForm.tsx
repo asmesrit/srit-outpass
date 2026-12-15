@@ -24,15 +24,19 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
     setSuccess(false);
     setIsSubmitting(true);
     try {
-      await updateAppSettings({
+      const result = await updateAppSettings({
         currentPhase,
         slotDurationMinutes,
         whatsappVerificationEnabled,
       });
-      setSuccess(true);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save settings.");
+      if (result.ok) {
+        setSuccess(true);
+        router.refresh();
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      setError("Failed to save settings.");
     } finally {
       setIsSubmitting(false);
     }

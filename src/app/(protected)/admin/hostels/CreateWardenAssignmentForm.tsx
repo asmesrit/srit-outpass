@@ -41,15 +41,19 @@ export function CreateWardenAssignmentForm({
 
     setIsSubmitting(true);
     try {
-      await createWardenAssignment({
+      const result = await createWardenAssignment({
         wardenUid,
         hostelId,
         year,
         level,
       });
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create assignment.");
+      if (result.ok) {
+        router.refresh();
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      setError("Failed to create assignment.");
     } finally {
       setIsSubmitting(false);
     }

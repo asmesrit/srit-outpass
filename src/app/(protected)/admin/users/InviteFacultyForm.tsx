@@ -39,20 +39,24 @@ export function InviteFacultyForm() {
     }
     setIsSubmitting(true);
     try {
-      await createStaffInvite({
+      const result = await createStaffInvite({
         email,
         roles,
         name: name || undefined,
         phone: phone || undefined,
       });
-      setSuccess(`Invite created for ${email}. They can now sign in with Google.`);
-      setEmail("");
-      setName("");
-      setPhone("");
-      setRoles([]);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create invite.");
+      if (result.ok) {
+        setSuccess(`Invite created for ${email}. They can now sign in with Google.`);
+        setEmail("");
+        setName("");
+        setPhone("");
+        setRoles([]);
+        router.refresh();
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      setError("Failed to create invite.");
     } finally {
       setIsSubmitting(false);
     }

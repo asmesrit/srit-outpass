@@ -39,16 +39,20 @@ export function CreateStaffForm() {
     }
     setIsSubmitting(true);
     try {
-      await createStaffAccount({ email, password, name, phone, roles });
-      setSuccess(`Account created for ${name}.`);
-      setEmail("");
-      setPassword("");
-      setName("");
-      setPhone("");
-      setRoles([]);
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create account.");
+      const result = await createStaffAccount({ email, password, name, phone, roles });
+      if (result.ok) {
+        setSuccess(`Account created for ${name}.`);
+        setEmail("");
+        setPassword("");
+        setName("");
+        setPhone("");
+        setRoles([]);
+        router.refresh();
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      setError("Failed to create account.");
     } finally {
       setIsSubmitting(false);
     }

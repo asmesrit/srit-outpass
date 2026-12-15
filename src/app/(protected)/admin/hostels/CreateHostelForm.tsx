@@ -16,12 +16,16 @@ export function CreateHostelForm() {
     setError(null);
     setIsSubmitting(true);
     try {
-      await createHostel({ name, type });
-      setName("");
-      setType("boys");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create hostel.");
+      const result = await createHostel({ name, type });
+      if (result.ok) {
+        setName("");
+        setType("boys");
+        router.refresh();
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      setError("Failed to create hostel.");
     } finally {
       setIsSubmitting(false);
     }

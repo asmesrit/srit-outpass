@@ -13,6 +13,27 @@ import type {
   WardenAssignment,
 } from "@/lib/types";
 
+// Every exported action here returns an `{ok:true,...}|{ok:false,error}`
+// result instead of throwing. Next.js redacts thrown Server Action error
+// messages in production (replaced with a generic "Minified React error" +
+// digest, visible only in server logs) — so a validation failure like "this
+// email already has an account" would otherwise crash the admin UI instead
+// of showing a useful inline message. `requireRole()` is always called
+// OUTSIDE the try/catch so its redirect-to-/login is never swallowed.
+
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentional "no extra fields" default
+export type ActionResult<T = {}> = ({ ok: true } & T) | { ok: false; error: string };
+
+function toActionResult(err: unknown): { ok: false; error: string } {
+  if (err instanceof z.ZodError) {
+    return { ok: false, error: err.issues[0]?.message ?? "Invalid input." };
+  }
+  return {
+    ok: false,
+    error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+  };
+}
+
 // ---------------------------------------------------------------------
 // Staff accounts
 // ---------------------------------------------------------------------
@@ -51,35 +72,38 @@ export type CreateStaffAccountInput = z.infer<typeof createStaffAccountSchema>;
  */
 export async function createStaffAccount(
   input: CreateStaffAccountInput
-): Promise<{ uid: string }> {
+): Promise<ActionResult<{ uid: string }>> {
   await requireRole(["admin"]);
+  try {
+    const parsed = createStaffAccountSchema.parse(input);
 
-  const parsed = createStaffAccountSchema.parse(input);
-
-  const userRecord = await adminAuth.createUser({
-    email: parsed.email,
-    password: parsed.password,
-    displayName: parsed.name,
-  });
-
-  await adminAuth.setCustomUserClaims(userRecord.uid, { roles: parsed.roles });
-
-  await adminDb
-    .collection("users")
-    .doc(userRecord.uid)
-    .set({
-      uid: userRecord.uid,
-      roles: parsed.roles,
-      name: parsed.name,
+    const userRecord = await adminAuth.createUser({
       email: parsed.email,
-      phone: parsed.phone,
-      signatureUrl: null,
-      active: true,
-      hostelIds: parsed.hostelIds ?? [],
-      createdAt: new Date().toISOString(),
+      password: parsed.password,
+      displayName: parsed.name,
     });
 
-  return { uid: userRecord.uid };
+    await adminAuth.setCustomUserClaims(userRecord.uid, { roles: parsed.roles });
+
+    await adminDb
+      .collection("users")
+      .doc(userRecord.uid)
+      .set({
+        uid: userRecord.uid,
+        roles: parsed.roles,
+        name: parsed.name,
+        email: parsed.email,
+        phone: parsed.phone,
+        signatureUrl: null,
+        active: true,
+        hostelIds: parsed.hostelIds ?? [],
+        createdAt: new Date().toISOString(),
+      });
+
+    return { ok: true, uid: userRecord.uid };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 const setUserActiveSchema = z.object({
@@ -88,10 +112,15 @@ const setUserActiveSchema = z.object({
 });
 
 /** Toggles a user's `active` flag (used by the admin user-management table). */
-export async function setUserActive(uid: string, active: boolean): Promise<void> {
+export async function setUserActive(uid: string, active: boolean): Promise<ActionResult> {
   await requireRole(["admin"]);
-  const parsed = setUserActiveSchema.parse({ uid, active });
-  await adminDb.collection("users").doc(parsed.uid).update({ active: parsed.active });
+  try {
+    const parsed = setUserActiveSchema.parse({ uid, active });
+    await adminDb.collection("users").doc(parsed.uid).update({ active: parsed.active });
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 const updateUserRolesSchema = z.object({
@@ -103,11 +132,16 @@ const updateUserRolesSchema = z.object({
  * Changes an existing staff member's roles (e.g. adding deputy_warden to an
  * existing tutor) without recreating their account.
  */
-export async function updateUserRoles(uid: string, roles: UserRole[]): Promise<void> {
+export async function updateUserRoles(uid: string, roles: UserRole[]): Promise<ActionResult> {
   await requireRole(["admin"]);
-  const parsed = updateUserRolesSchema.parse({ uid, roles });
-  await adminAuth.setCustomUserClaims(parsed.uid, { roles: parsed.roles });
-  await adminDb.collection("users").doc(parsed.uid).update({ roles: parsed.roles });
+  try {
+    const parsed = updateUserRolesSchema.parse({ uid, roles });
+    await adminAuth.setCustomUserClaims(parsed.uid, { roles: parsed.roles });
+    await adminDb.collection("users").doc(parsed.uid).update({ roles: parsed.roles });
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -133,40 +167,51 @@ export type CreateStaffInviteInput = z.infer<typeof createStaffInviteSchema>;
  */
 export async function createStaffInvite(
   input: CreateStaffInviteInput
-): Promise<{ email: string }> {
+): Promise<ActionResult<{ email: string }>> {
   const admin = await requireRole(["admin"]);
-  const parsed = createStaffInviteSchema.parse(input);
+  try {
+    const parsed = createStaffInviteSchema.parse(input);
 
-  const existingUser = await adminDb
-    .collection("users")
-    .where("email", "==", parsed.email)
-    .limit(1)
-    .get();
-  if (!existingUser.empty) {
-    throw new Error("A user with this email already has an account — edit their roles instead.");
+    const existingUser = await adminDb
+      .collection("users")
+      .where("email", "==", parsed.email)
+      .limit(1)
+      .get();
+    if (!existingUser.empty) {
+      throw new Error(
+        "A user with this email already has an account — edit their roles instead."
+      );
+    }
+
+    await adminDb
+      .collection("staffInvites")
+      .doc(parsed.email)
+      .set({
+        email: parsed.email,
+        roles: parsed.roles,
+        ...(parsed.name ? { name: parsed.name } : {}),
+        ...(parsed.phone ? { phone: parsed.phone } : {}),
+        ...(parsed.hostelIds ? { hostelIds: parsed.hostelIds } : {}),
+        createdAt: new Date().toISOString(),
+        createdBy: admin.uid,
+      } satisfies StaffInvite);
+
+    return { ok: true, email: parsed.email };
+  } catch (err) {
+    return toActionResult(err);
   }
-
-  await adminDb
-    .collection("staffInvites")
-    .doc(parsed.email)
-    .set({
-      email: parsed.email,
-      roles: parsed.roles,
-      ...(parsed.name ? { name: parsed.name } : {}),
-      ...(parsed.phone ? { phone: parsed.phone } : {}),
-      ...(parsed.hostelIds ? { hostelIds: parsed.hostelIds } : {}),
-      createdAt: new Date().toISOString(),
-      createdBy: admin.uid,
-    } satisfies StaffInvite);
-
-  return { email: parsed.email };
 }
 
 /** Revokes a pending (not yet claimed) staff invite. */
-export async function revokeStaffInvite(email: string): Promise<void> {
+export async function revokeStaffInvite(email: string): Promise<ActionResult> {
   await requireRole(["admin"]);
-  if (!email) throw new Error("Missing email");
-  await adminDb.collection("staffInvites").doc(email.toLowerCase()).delete();
+  try {
+    if (!email) throw new Error("Missing email");
+    await adminDb.collection("staffInvites").doc(email.toLowerCase()).delete();
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -181,16 +226,22 @@ const createHostelSchema = z.object({
 export type CreateHostelInput = z.infer<typeof createHostelSchema>;
 
 /** Creates a new `hostels` document. */
-export async function createHostel(input: CreateHostelInput): Promise<{ id: string }> {
+export async function createHostel(
+  input: CreateHostelInput
+): Promise<ActionResult<{ id: string }>> {
   await requireRole(["admin"]);
-  const parsed = createHostelSchema.parse(input);
+  try {
+    const parsed = createHostelSchema.parse(input);
 
-  const docRef = await adminDb.collection("hostels").add({
-    name: parsed.name,
-    type: parsed.type,
-  } satisfies Omit<Hostel, "id">);
+    const docRef = await adminDb.collection("hostels").add({
+      name: parsed.name,
+      type: parsed.type,
+    } satisfies Omit<Hostel, "id">);
 
-  return { id: docRef.id };
+    return { ok: true, id: docRef.id };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -209,25 +260,34 @@ export type CreateWardenAssignmentInput = z.infer<typeof createWardenAssignmentS
 /** Creates a `wardenAssignments` document linking a warden to a hostel/year/level. */
 export async function createWardenAssignment(
   input: CreateWardenAssignmentInput
-): Promise<{ id: string }> {
+): Promise<ActionResult<{ id: string }>> {
   await requireRole(["admin"]);
-  const parsed = createWardenAssignmentSchema.parse(input);
+  try {
+    const parsed = createWardenAssignmentSchema.parse(input);
 
-  const docRef = await adminDb.collection("wardenAssignments").add({
-    wardenUid: parsed.wardenUid,
-    hostelId: parsed.hostelId,
-    year: parsed.year as AcademicYear | "all",
-    level: parsed.level,
-  } satisfies Omit<WardenAssignment, "id">);
+    const docRef = await adminDb.collection("wardenAssignments").add({
+      wardenUid: parsed.wardenUid,
+      hostelId: parsed.hostelId,
+      year: parsed.year as AcademicYear | "all",
+      level: parsed.level,
+    } satisfies Omit<WardenAssignment, "id">);
 
-  return { id: docRef.id };
+    return { ok: true, id: docRef.id };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 /** Deletes a `wardenAssignments` document. */
-export async function deleteWardenAssignment(id: string): Promise<void> {
+export async function deleteWardenAssignment(id: string): Promise<ActionResult> {
   await requireRole(["admin"]);
-  if (!id) throw new Error("Missing assignment id");
-  await adminDb.collection("wardenAssignments").doc(id).delete();
+  try {
+    if (!id) throw new Error("Missing assignment id");
+    await adminDb.collection("wardenAssignments").doc(id).delete();
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -243,20 +303,29 @@ const updateAppSettingsSchema = z.object({
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsSchema>;
 
 /** Reads/replaces the singleton `config/appSettings` document. */
-export async function updateAppSettings(input: UpdateAppSettingsInput): Promise<void> {
+export async function updateAppSettings(input: UpdateAppSettingsInput): Promise<ActionResult> {
   await requireRole(["admin"]);
-  const parsed = updateAppSettingsSchema.parse(input);
+  try {
+    const parsed = updateAppSettingsSchema.parse(input);
 
-  await adminDb
-    .collection("config")
-    .doc("appSettings")
-    .set(parsed satisfies AppSettings, { merge: true });
+    await adminDb
+      .collection("config")
+      .doc("appSettings")
+      .set(parsed satisfies AppSettings, { merge: true });
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 // ---------------------------------------------------------------------
 // Insights
 // ---------------------------------------------------------------------
 
+// OVERDUE is counted as active too (it's a flag on an otherwise
+// PASS_ISSUED/OUT pass — the student is still out, which is exactly what
+// "active" should mean), in addition to its own dedicated stat.
 const ACTIVE_STATUSES: OutpassStatus[] = [
   "PENDING_SLOT",
   "SLOT_ALLOTTED",
@@ -266,6 +335,7 @@ const ACTIVE_STATUSES: OutpassStatus[] = [
   "CHIEF_WARDEN_APPROVED",
   "PASS_ISSUED",
   "OUT",
+  "OVERDUE",
 ];
 
 export interface InsightsSummary {
@@ -287,7 +357,7 @@ export async function getInsightsSummary(): Promise<InsightsSummary> {
 
   const snap = await adminDb
     .collection("outpasses")
-    .select("status", "createdAt", "studentSnapshot")
+    .select("status", "updatedAt", "studentSnapshot")
     .get();
 
   const byStatus: Partial<Record<OutpassStatus, number>> = {};
@@ -303,7 +373,11 @@ export async function getInsightsSummary(): Promise<InsightsSummary> {
     const data = doc.data();
     const status = data.status as OutpassStatus;
     const hostelName = (data.studentSnapshot?.hostelName as string | undefined) ?? "Unknown";
-    const createdAt = data.createdAt as string | undefined;
+    // `updatedAt` (not `createdAt`) is the right proxy for "completed at" —
+    // it's touched on every status-changing write and stays stable once a
+    // pass reaches CLOSED_COMPLETED, whereas `createdAt` reflects when the
+    // request was first submitted, not when it finished.
+    const updatedAt = data.updatedAt as string | undefined;
 
     byStatus[status] = (byStatus[status] ?? 0) + 1;
     byHostelCount.set(hostelName, (byHostelCount.get(hostelName) ?? 0) + 1);
@@ -312,8 +386,8 @@ export async function getInsightsSummary(): Promise<InsightsSummary> {
     if (status === "OVERDUE") overdueCount += 1;
     if (
       status === "CLOSED_COMPLETED" &&
-      createdAt &&
-      new Date(createdAt) >= monthStart
+      updatedAt &&
+      new Date(updatedAt) >= monthStart
     ) {
       completedThisMonth += 1;
     }

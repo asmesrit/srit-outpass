@@ -35,12 +35,12 @@ export function EditRolesControl({ uid, roles }: { uid: string; roles: UserRole[
       return;
     }
     startTransition(async () => {
-      try {
-        await updateUserRoles(uid, selected);
+      const result = await updateUserRoles(uid, selected);
+      if (result.ok) {
         setEditing(false);
         router.refresh();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to update roles.");
+      } else {
+        setError(result.error);
       }
     });
   }
