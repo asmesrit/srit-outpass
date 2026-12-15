@@ -6,15 +6,7 @@ import Link from "next/link";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import type { UserProfile } from "@/lib/types";
-
-const ROLE_LABELS: Record<UserProfile["role"], string> = {
-  student: "Student",
-  tutor: "Tutor",
-  deputy_warden: "Deputy Warden",
-  chief_warden: "Chief Warden",
-  security: "Security",
-  admin: "Admin",
-};
+import { formatRoles } from "@/lib/roles";
 
 function initialsFor(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -74,7 +66,7 @@ export function UserMenu({ user }: { user: UserProfile }) {
         </span>
         <span className="hidden sm:flex flex-col items-start leading-tight">
           <span className="font-medium text-white">{user.name}</span>
-          <span className="text-xs text-white/70">{ROLE_LABELS[user.role]}</span>
+          <span className="text-xs text-white/70">{formatRoles(user.roles)}</span>
         </span>
       </button>
 

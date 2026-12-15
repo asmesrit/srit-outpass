@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { hasAnyRole } from "@/lib/roles";
 import type { UserProfile, UserRole } from "@/lib/types";
 
 // Server-only session helpers.
@@ -96,7 +97,7 @@ export async function getPendingOnboardingUser(): Promise<{ uid: string; email: 
  */
 export async function requireRole(allowed: UserRole[]): Promise<UserProfile> {
   const user = await getCurrentUser();
-  if (!user || !allowed.includes(user.role)) {
+  if (!user || !hasAnyRole(user.roles, allowed)) {
     redirect("/login");
   }
   return user;

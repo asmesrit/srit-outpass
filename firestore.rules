@@ -5,11 +5,21 @@ rules_version = '2';
 // Role model: roles are granted exclusively via Firebase custom claims set
 // server-side (through firebase-admin in a Next.js Server Action) — there
 // are no Cloud Functions in this project. Clients can NEVER elevate their
-// own `role`/`active` status; custom claims are the single source of truth
-// for authorization here.
+// own `roles`/`active` status; custom claims are the single source of truth
+// for authorization here. A person can hold more than one role at once
+// (e.g. a faculty member who is both tutor and deputy_warden), so the
+// claim is a LIST, not a single string.
+//
+// Note: the app's actual authorization boundary is requireRole() in
+// src/lib/auth/session.ts, which reads the `users/{uid}` Firestore document
+// directly via firebase-admin on every request — there is no client-side
+// Firestore SDK usage anywhere in this app. These rules exist as
+// defense-in-depth for direct Firestore access, not as the live
+// enforcement path.
 //
 // Expected custom claims shape on the auth token:
-//   { role: "student" | "tutor" | "deputy_warden" | "chief_warden" | "security" | "admin" }
+//   { roles: ("student" | "tutor" | "deputy_warden" | "chief_warden" |
+//             "security" | "print_shop" | "admin")[] }
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -18,22 +28,22 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function claimRole() {
-      return request.auth.token.role;
+    function claimRoles() {
+      return request.auth.token.roles;
     }
 
     function hasRole(role) {
-      return isSignedIn() && claimRole() == role;
+      return isSignedIn() && role in claimRoles();
     }
 
     function isStaff() {
-      return isSignedIn() && claimRole() in
-        ["tutor", "deputy_warden", "chief_warden", "security", "admin"];
+      return isSignedIn() && claimRoles().hasAny(
+        ["tutor", "deputy_warden", "chief_warden", "security", "print_shop", "admin"]);
     }
 
     function isApprovalStaff() {
-      return isSignedIn() && claimRole() in
-        ["tutor", "deputy_warden", "chief_warden", "security", "admin"];
+      return isSignedIn() && claimRoles().hasAny(
+        ["tutor", "deputy_warden", "chief_warden", "security", "admin"]);
     }
 
     function isAdmin() {
@@ -46,7 +56,7 @@ service cloud.firestore {
 
     // ---------------------------------------------------------------------
     // users/{uid}
-    // Profile documents. Role/active are claim-managed, not client-writable.
+    // Profile documents. Roles/active are claim-managed, not client-writable.
     // ---------------------------------------------------------------------
     match /users/{uid} {
       allow read: if isOwner(uid) || isStaff();
@@ -55,7 +65,7 @@ service cloud.firestore {
       // may not set themselves up as staff or mark themselves active.
       allow create: if isOwner(uid)
         && request.resource.data.uid == uid
-        && request.resource.data.role == "student"
+        && request.resource.data.roles == ["student"]
         && request.resource.data.active == false;
 
       // Owner may only ever touch "safe" self-service fields. role/active
@@ -99,6 +109,17 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // staffInvites/{email}
+    // Pending faculty/staff invites (see src/lib/admin/actions.ts
+    // createStaffInvite and src/lib/auth/staffOnboarding.ts). Only ever
+    // read/written via a Server Action using firebase-admin, which bypasses
+    // these rules — admin-only here purely for defense-in-depth.
+    // ---------------------------------------------------------------------
+    match /staffInvites/{email} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
     // config/appSettings
     // ---------------------------------------------------------------------
     match /config/{docId} {
@@ -135,11 +156,17 @@ service cloud.firestore {
                       'chiefWardenApproval', 'gateExitScan', 'gateEntryScan'])
         ) ||
 
-        // Tutor can only move SLOT_ALLOTTED/PARENT_VERIFIED -> tutor
-        // decision statuses, and only write their own approval record.
+        // Tutor approval is independent of parent verification (either can
+        // happen first — see stateMachine.ts), so a tutor's decision may
+        // leave `status` untouched (recorded early, parent track still
+        // pending) or advance it straight to TUTOR_APPROVED/CLOSED_REJECTED
+        // once both tracks are done. Always only writes their own record.
         (
           hasRole("tutor") &&
-          request.resource.data.status in ["TUTOR_APPROVED", "TUTOR_REJECTED"] &&
+          (
+            request.resource.data.status in ["TUTOR_APPROVED", "CLOSED_REJECTED"] ||
+            request.resource.data.status == resource.data.status
+          ) &&
           request.resource.data.tutorApproval.by == request.auth.uid
         ) ||
 
@@ -167,12 +194,24 @@ service cloud.firestore {
         ) ||
 
         // Staff (any approval role) may record parent-verification
-        // outcomes and mark declined/rejected/overdue/completed closures.
+        // outcomes (including jumping straight to TUTOR_APPROVED when the
+        // tutor track is already done) and mark
+        // declined/rejected/overdue/completed closures.
         (
           isApprovalStaff() &&
           request.resource.data.status in
             ["PARENT_VERIFIED", "PARENT_DECLINED", "CLOSED_DECLINED",
-             "CLOSED_REJECTED", "CLOSED_COMPLETED", "OVERDUE", "CANCELLED"]
+             "TUTOR_APPROVED", "CLOSED_REJECTED", "CLOSED_COMPLETED",
+             "OVERDUE", "CANCELLED"]
+        ) ||
+
+        // Print shop only ever touches `printRequest` (+ updatedAt), never
+        // `status` or anything else.
+        (
+          hasRole("print_shop") &&
+          request.resource.data.status == resource.data.status &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['printRequest', 'updatedAt'])
         ) ||
 
         // Admin can always intervene (corrections, support cases).

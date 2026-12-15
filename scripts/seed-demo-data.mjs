@@ -1,6 +1,7 @@
-// One-time seed script for manual testing. Creates one demo account per role,
-// a demo hostel, and the warden-year assignment matrix described by the
-// college ("1st year -> Wardens A & B, 2nd year -> Wardens B & C").
+// One-time seed script for manual testing. Creates one demo account per role
+// (plus one multi-role tutor+deputy_warden account and a print_shop
+// account), a demo hostel, and the warden-year assignment matrix described
+// by the college ("1st year -> Wardens A & B, 2nd year -> Wardens B & C").
 //
 // Requires a REAL Firebase project with Auth + Firestore enabled, and a real
 // FIREBASE_ADMIN_SA_KEY in web/.env.local (the placeholder value shipped by
@@ -39,12 +40,12 @@ async function ensureUser(auth, email, displayName) {
   }
 }
 
-async function setClaimAndProfile(auth, db, uid, role, profile) {
-  await auth.setCustomUserClaims(uid, { role });
+async function setClaimAndProfile(auth, db, uid, roles, profile) {
+  await auth.setCustomUserClaims(uid, { roles });
   await db.collection("users").doc(uid).set(
     {
       uid,
-      role,
+      roles,
       signatureUrl: null,
       fcmTokens: [],
       active: true,
@@ -76,21 +77,21 @@ async function main() {
   const hostelId = hostelRef.id;
 
   const admin = await ensureUser(auth, "admin@outpass.asmesrit.com", "Demo Admin");
-  await setClaimAndProfile(auth, db, admin.uid, "admin", {
+  await setClaimAndProfile(auth, db, admin.uid, ["admin"], {
     name: "Demo Admin",
     email: admin.email,
     phone: "9000000001",
   });
 
   const tutor = await ensureUser(auth, "tutor.t1@outpass.asmesrit.com", "Tutor T1");
-  await setClaimAndProfile(auth, db, tutor.uid, "tutor", {
+  await setClaimAndProfile(auth, db, tutor.uid, ["tutor"], {
     name: "Tutor T1",
     email: tutor.email,
     phone: "9000000002",
   });
 
   const security = await ensureUser(auth, "security.s1@outpass.asmesrit.com", "Security S1");
-  await setClaimAndProfile(auth, db, security.uid, "security", {
+  await setClaimAndProfile(auth, db, security.uid, ["security"], {
     name: "Security S1",
     email: security.email,
     phone: "9000000003",
@@ -98,7 +99,7 @@ async function main() {
   });
 
   const wardenA = await ensureUser(auth, "warden.a@outpass.asmesrit.com", "Warden A");
-  await setClaimAndProfile(auth, db, wardenA.uid, "deputy_warden", {
+  await setClaimAndProfile(auth, db, wardenA.uid, ["deputy_warden"], {
     name: "Warden A",
     email: wardenA.email,
     phone: "9000000004",
@@ -106,7 +107,7 @@ async function main() {
   });
 
   const wardenB = await ensureUser(auth, "warden.b@outpass.asmesrit.com", "Warden B");
-  await setClaimAndProfile(auth, db, wardenB.uid, "deputy_warden", {
+  await setClaimAndProfile(auth, db, wardenB.uid, ["deputy_warden"], {
     name: "Warden B",
     email: wardenB.email,
     phone: "9000000005",
@@ -114,7 +115,7 @@ async function main() {
   });
 
   const wardenC = await ensureUser(auth, "warden.c@outpass.asmesrit.com", "Warden C");
-  await setClaimAndProfile(auth, db, wardenC.uid, "deputy_warden", {
+  await setClaimAndProfile(auth, db, wardenC.uid, ["deputy_warden"], {
     name: "Warden C",
     email: wardenC.email,
     phone: "9000000006",
@@ -122,11 +123,32 @@ async function main() {
   });
 
   const chiefWarden = await ensureUser(auth, "chiefwarden@outpass.asmesrit.com", "Chief Warden");
-  await setClaimAndProfile(auth, db, chiefWarden.uid, "chief_warden", {
+  await setClaimAndProfile(auth, db, chiefWarden.uid, ["chief_warden"], {
     name: "Chief Warden",
     email: chiefWarden.email,
     phone: "9000000007",
     hostelIds: [hostelId],
+  });
+
+  // A faculty member holding two roles at once — tutor of one class AND a
+  // deputy warden — the real-world case multi-role support exists for.
+  const tutorWarden = await ensureUser(
+    auth,
+    "tutorwarden.d@outpass.asmesrit.com",
+    "Tutor-Warden D"
+  );
+  await setClaimAndProfile(auth, db, tutorWarden.uid, ["tutor", "deputy_warden"], {
+    name: "Tutor-Warden D",
+    email: tutorWarden.email,
+    phone: "9000000010",
+    hostelIds: [hostelId],
+  });
+
+  const printShop = await ensureUser(auth, "printshop@outpass.asmesrit.com", "Print Shop");
+  await setClaimAndProfile(auth, db, printShop.uid, ["print_shop"], {
+    name: "Print Shop",
+    email: printShop.email,
+    phone: "9000000011",
   });
 
   // 1st year -> Wardens A & B ; 2nd year -> Wardens B & C ; Chief Warden covers every year.
@@ -135,11 +157,15 @@ async function main() {
   await assign(db, hostelId, wardenB.uid, "2", "deputy_warden");
   await assign(db, hostelId, wardenC.uid, "2", "deputy_warden");
   await assign(db, hostelId, chiefWarden.uid, "all", "chief_warden");
+  // Tutor-Warden D covers 3rd year as deputy warden (their class is separate
+  // from the demo student's, so their tutor role never overlaps with their
+  // own warden approval of the same request).
+  await assign(db, hostelId, tutorWarden.uid, "3", "deputy_warden");
 
   const studentRegisterNumber = "727723CS001";
   const studentEmail = `${studentRegisterNumber.toLowerCase()}@outpass.asmesrit.com`;
   const student = await ensureUser(auth, studentEmail, "Demo Student");
-  await setClaimAndProfile(auth, db, student.uid, "student", {
+  await setClaimAndProfile(auth, db, student.uid, ["student"], {
     name: "Demo Student",
     email: studentEmail,
     phone: "9000000008",
@@ -155,7 +181,18 @@ async function main() {
 
   // ensureUser only sets the password on first creation; force it every run so the
   // credentials below are always correct even on re-seed.
-  const allUsers = [admin, tutor, security, wardenA, wardenB, wardenC, chiefWarden, student];
+  const allUsers = [
+    admin,
+    tutor,
+    security,
+    wardenA,
+    wardenB,
+    wardenC,
+    chiefWarden,
+    tutorWarden,
+    printShop,
+    student,
+  ];
   await Promise.all(allUsers.map((u) => auth.updateUser(u.uid, { password: DEMO_PASSWORD })));
 
   await db
@@ -171,6 +208,8 @@ async function main() {
     { role: "deputy_warden (1st & 2nd year)", loginVia: "email+password", email: wardenB.email, password: DEMO_PASSWORD },
     { role: "deputy_warden (2nd year)", loginVia: "email+password", email: wardenC.email, password: DEMO_PASSWORD },
     { role: "chief_warden (all years)", loginVia: "email+password", email: chiefWarden.email, password: DEMO_PASSWORD },
+    { role: "tutor + deputy_warden (3rd year)", loginVia: "email+password", email: tutorWarden.email, password: DEMO_PASSWORD },
+    { role: "print_shop", loginVia: "email+password", email: printShop.email, password: DEMO_PASSWORD },
     { role: "security", loginVia: "email+password", email: security.email, password: DEMO_PASSWORD },
     {
       role: "student",

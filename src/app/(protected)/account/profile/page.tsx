@@ -2,18 +2,10 @@ import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { InstallAppSection } from "@/components/InstallAppSection";
+import { formatRoles } from "@/lib/roles";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
 import { SetPasswordForm } from "./SetPasswordForm";
-
-const ROLE_LABELS: Record<string, string> = {
-  student: "Student",
-  tutor: "Tutor",
-  deputy_warden: "Deputy Warden",
-  chief_warden: "Chief Warden",
-  security: "Security",
-  admin: "Admin",
-};
 
 export default async function ProfilePage() {
   const user = await requireRole([
@@ -22,6 +14,7 @@ export default async function ProfilePage() {
     "deputy_warden",
     "chief_warden",
     "security",
+    "print_shop",
     "admin",
   ]);
 
@@ -38,7 +31,7 @@ export default async function ProfilePage() {
         View your account details and update the fields you're allowed to change.
       </p>
 
-      {user.role === "student" && (
+      {user.roles.includes("student") && (
         <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
             Institutional Details
@@ -60,7 +53,7 @@ export default async function ProfilePage() {
           Account
         </h2>
         <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
-          <InfoRow label="Role" value={ROLE_LABELS[user.role] ?? user.role} />
+          <InfoRow label="Role" value={formatRoles(user.roles)} />
           <InfoRow label="Login Email" value={user.email} />
         </dl>
         <p className="mt-3 text-xs text-text-secondary">

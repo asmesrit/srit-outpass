@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Image from "next/image";
 import { getCurrentUser, getPendingOnboardingUser } from "@/lib/auth/session";
 import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
+import { pickPrimaryRole } from "@/lib/roles";
 import { Footer } from "@/components/Footer";
 import { ProfileSetupForm } from "./ProfileSetupForm";
 
@@ -13,7 +14,7 @@ export default async function OnboardingProfilePage() {
     // some point — in that second case send them to their actual dashboard
     // instead of back to the signup entry.
     const existingUser = await getCurrentUser();
-    if (existingUser) redirect(ROLE_HOME_ROUTES[existingUser.role] || "/login");
+    if (existingUser) redirect(ROLE_HOME_ROUTES[pickPrimaryRole(existingUser.roles)] || "/login");
     redirect("/signup");
   }
 

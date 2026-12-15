@@ -19,7 +19,7 @@ const SESSION_COOKIE_NAME = "session";
  * who just signed in with Google for the first time has a valid Firebase
  * Auth identity but no profile until they complete onboarding
  * (see src/lib/auth/studentOnboarding.ts), and the onboarding/profile-setup
- * pages need a working session cookie to know who they are. Returns `role:
+ * pages need a working session cookie to know who they are. Returns `roles:
  * null` in that case instead of erroring — the client is expected to send
  * such a user to /signup to complete onboarding rather than treating this
  * as a login failure.
@@ -49,9 +49,9 @@ export async function POST(request: NextRequest) {
       .doc(decoded.uid)
       .get();
 
-    const role = (userSnapshot.data()?.role as UserRole | undefined) ?? null;
+    const roles = (userSnapshot.data()?.roles as UserRole[] | undefined) ?? null;
 
-    const response = NextResponse.json({ role });
+    const response = NextResponse.json({ roles });
     response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

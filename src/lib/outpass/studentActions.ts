@@ -128,7 +128,6 @@ export async function createOutpass(
     tutorApproval: null,
     deputyWardenApproval: null,
     chiefWardenApproval: null,
-    qrPayloadHash: null,
     gateExitScan: null,
     gateEntryScan: null,
     createdAt: now,
@@ -217,6 +216,71 @@ export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
     updatedAt: new Date().toISOString(),
   });
   return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
+}
+
+const PRINTABLE_STATUSES: OutpassStatus[] = ["PASS_ISSUED", "OUT"];
+
+/**
+ * Sends an issued pass to the print shop. Notifies every active print_shop
+ * account — whoever picks it up first prints it and marks it done (see
+ * markPrinted in src/lib/outpass/printShopActions.ts).
+ */
+export async function requestPrint(outpassId: string): Promise<ActionResult> {
+  const user = await requireRole(["student"]);
+  try {
+    const ref = adminDb.collection("outpasses").doc(outpassId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      throw new Error("Outpass not found.");
+    }
+
+    const outpass = { id: snap.id, ...snap.data() } as Outpass;
+
+    if (outpass.studentId !== user.uid) {
+      throw new Error("You are not allowed to send this outpass to print.");
+    }
+
+    if (!PRINTABLE_STATUSES.includes(outpass.status)) {
+      throw new Error("This pass isn't ready to be sent for printing yet.");
+    }
+
+    if (outpass.printRequest) {
+      throw new Error("This pass has already been sent to the print shop.");
+    }
+
+    const now = new Date().toISOString();
+    await ref.update({
+      printRequest: {
+        status: "requested",
+        requestedAt: now,
+        printedAt: null,
+        printedBy: null,
+      },
+      updatedAt: now,
+    });
+
+    try {
+      const printShopSnap = await adminDb
+        .collection("users")
+        .where("roles", "array-contains", "print_shop")
+        .where("active", "==", true)
+        .get();
+      const printShopUids = printShopSnap.docs.map((doc) => doc.id);
+      if (printShopUids.length > 0) {
+        await sendPushToUsers(printShopUids, {
+          title: "New print request",
+          body: `${outpass.studentSnapshot.name} (${outpass.passCode}) needs printing`,
+          data: { url: "/print-shop/queue" },
+        });
+      }
+    } catch (err) {
+      console.error("requestPrint: failed to notify print shop", err);
+    }
+
+    return { ok: true };
   } catch (err) {
     return toActionResult(err);
   }

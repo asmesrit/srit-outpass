@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { createWardenAssignment } from "@/lib/admin/actions";
 import type { AcademicYear, Hostel } from "@/lib/types";
 
-type WardenOption = { uid: string; name: string; level: "deputy_warden" | "chief_warden" };
+type WardenLevel = "deputy_warden" | "chief_warden";
+type WardenOption = { uid: string; name: string; levels: WardenLevel[] };
 
 const YEAR_OPTIONS: (AcademicYear | "all")[] = ["1", "2", "3", "4", "all"];
 
@@ -20,10 +21,14 @@ export function CreateWardenAssignmentForm({
   const [wardenUid, setWardenUid] = useState(wardens[0]?.uid ?? "");
   const [hostelId, setHostelId] = useState(hostels[0]?.id ?? "");
   const [year, setYear] = useState<AcademicYear | "all">("all");
+  const [level, setLevel] = useState<WardenLevel>(wardens[0]?.levels[0] ?? "deputy_warden");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const selectedWarden = wardens.find((w) => w.uid === wardenUid);
+  // A warden holding both levels can be assigned as either — default/limit
+  // the level dropdown to levels this specific warden actually has.
+  const availableLevels = selectedWarden?.levels ?? [];
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,7 +45,7 @@ export function CreateWardenAssignmentForm({
         wardenUid,
         hostelId,
         year,
-        level: selectedWarden.level,
+        level,
       });
       router.refresh();
     } catch (err) {
@@ -63,20 +68,43 @@ export function CreateWardenAssignmentForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="grid grid-cols-1 gap-3 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:grid-cols-4 sm:items-end"
+      className="grid grid-cols-1 gap-3 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:grid-cols-5 sm:items-end"
     >
       <div>
         <label className="block text-sm font-medium text-text-primary">Warden</label>
         <select
           value={wardenUid}
-          onChange={(e) => setWardenUid(e.target.value)}
+          onChange={(e) => {
+            const warden = wardens.find((w) => w.uid === e.target.value);
+            setWardenUid(e.target.value);
+            if (warden && !warden.levels.includes(level)) {
+              setLevel(warden.levels[0] ?? "deputy_warden");
+            }
+          }}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         >
           {wardens.map((w) => (
             <option key={w.uid} value={w.uid}>
-              {w.name} ({w.level === "chief_warden" ? "Chief" : "Deputy"})
+              {w.name}
             </option>
           ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-text-primary">Level</label>
+        <select
+          value={level}
+          onChange={(e) => setLevel(e.target.value as WardenLevel)}
+          className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        >
+          {(availableLevels.length > 0 ? availableLevels : ["deputy_warden", "chief_warden"]).map(
+            (lvl) => (
+              <option key={lvl} value={lvl}>
+                {lvl === "chief_warden" ? "Chief Warden" : "Deputy Warden"}
+              </option>
+            )
+          )}
         </select>
       </div>
 
@@ -121,7 +149,7 @@ export function CreateWardenAssignmentForm({
       </div>
 
       {error && (
-        <p className="sm:col-span-4 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
+        <p className="sm:col-span-5 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}

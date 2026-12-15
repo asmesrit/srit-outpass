@@ -8,6 +8,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { ROLE_HOME_ROUTES, establishSession, signInWithGoogle } from "@/lib/firebase/auth-helpers";
 import { startStudentOnboarding } from "@/lib/auth/studentOnboarding";
+import { pickPrimaryRole } from "@/lib/roles";
 import { Footer } from "@/components/Footer";
 
 const COLLEGE_EMAIL_DOMAIN = "sritcbe.ac.in";
@@ -34,10 +35,10 @@ export default function SignupPage() {
         return;
       }
 
-      const role = await establishSession();
+      const roles = await establishSession();
 
       if (result.status === "existing") {
-        router.push((role && ROLE_HOME_ROUTES[role]) || "/login");
+        router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/login");
       } else {
         router.push("/signup/profile");
       }

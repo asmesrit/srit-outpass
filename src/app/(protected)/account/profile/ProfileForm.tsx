@@ -15,7 +15,7 @@ export function ProfileForm({ user }: { user: UserProfile }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const isStudent = user.role === "student";
+  const isStudent = user.roles.includes("student");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

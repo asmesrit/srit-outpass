@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createStaffAccount } from "@/lib/admin/actions";
+import type { StaffRole } from "@/lib/admin/actions";
+import { ROLE_LABELS } from "@/lib/roles";
 
-const ROLE_OPTIONS = [
-  { value: "tutor", label: "Tutor" },
-  { value: "deputy_warden", label: "Deputy Warden" },
-  { value: "chief_warden", label: "Chief Warden" },
-  { value: "security", label: "Security" },
-] as const;
-
-type StaffRoleOption = (typeof ROLE_OPTIONS)[number]["value"];
+const ROLE_OPTIONS: StaffRole[] = [
+  "tutor",
+  "deputy_warden",
+  "chief_warden",
+  "security",
+  "print_shop",
+];
 
 export function CreateStaffForm() {
   const router = useRouter();
@@ -19,24 +20,32 @@ export function CreateStaffForm() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState<StaffRoleOption>("tutor");
+  const [roles, setRoles] = useState<StaffRole[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function toggleRole(role: StaffRole) {
+    setRoles((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]));
+  }
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+    if (roles.length === 0) {
+      setError("Select at least one role");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await createStaffAccount({ email, password, name, phone, role });
+      await createStaffAccount({ email, password, name, phone, roles });
       setSuccess(`Account created for ${name}.`);
       setEmail("");
       setPassword("");
       setName("");
       setPhone("");
-      setRole("tutor");
+      setRoles([]);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create account.");
@@ -96,18 +105,19 @@ export function CreateStaffForm() {
       </div>
 
       <div className="sm:col-span-2">
-        <label className="block text-sm font-medium text-text-primary">Role</label>
-        <select
-          value={role}
-          onChange={(e) => setRole(e.target.value as StaffRoleOption)}
-          className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          {ROLE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
+        <span className="block text-sm font-medium text-text-primary">Role(s)</span>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+          {ROLE_OPTIONS.map((role) => (
+            <label key={role} className="flex items-center gap-1.5 text-sm text-text-primary">
+              <input
+                type="checkbox"
+                checked={roles.includes(role)}
+                onChange={() => toggleRole(role)}
+              />
+              {ROLE_LABELS[role]}
+            </label>
           ))}
-        </select>
+        </div>
       </div>
 
       {error && (

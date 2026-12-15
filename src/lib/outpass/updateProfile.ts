@@ -31,6 +31,7 @@ export async function updateOwnProfile(
     "deputy_warden",
     "chief_warden",
     "security",
+    "print_shop",
     "admin",
   ]);
 
@@ -44,7 +45,7 @@ export async function updateOwnProfile(
   const update: Record<string, string> = { name, phone };
   // Only students have these fields — avoid writing empty strings over
   // other roles' (nonexistent) values.
-  if (user.role === "student") {
+  if (user.roles.includes("student")) {
     if (parentPhone) update.parentPhone = parentPhone;
     if (roomNo) update.roomNo = roomNo;
     if (floor) update.floor = floor;

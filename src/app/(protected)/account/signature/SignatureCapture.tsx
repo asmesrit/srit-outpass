@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SignaturePad } from "@/components/SignaturePad";
 import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
+import { pickPrimaryRole } from "@/lib/roles";
 import { saveSignature } from "@/lib/outpass/saveSignature";
 import type { UserRole } from "@/lib/types";
 
 interface SignatureCaptureProps {
   uid: string;
-  role: UserRole;
+  roles: UserRole[];
   initialSignatureUrl: string | null;
 }
 
@@ -21,7 +22,7 @@ interface SignatureCaptureProps {
  */
 export function SignatureCapture({
   uid,
-  role,
+  roles,
   initialSignatureUrl,
 }: SignatureCaptureProps) {
   const router = useRouter();
@@ -54,7 +55,7 @@ export function SignatureCapture({
         </div>
         <button
           type="button"
-          onClick={() => router.push(ROLE_HOME_ROUTES[role] || "/login")}
+          onClick={() => router.push(ROLE_HOME_ROUTES[pickPrimaryRole(roles)] || "/login")}
           className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"
         >
           Continue

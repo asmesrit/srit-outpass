@@ -8,13 +8,18 @@ export type UserRole =
   | "deputy_warden"
   | "chief_warden"
   | "security"
+  | "print_shop"
   | "admin";
 
 export type AcademicYear = "1" | "2" | "3" | "4";
 
 export interface UserProfile {
   uid: string;
-  role: UserRole;
+  // A single person can hold more than one role (e.g. a faculty member who
+  // is both a class tutor and a hostel warden) — always non-empty. Use
+  // `hasAnyRole`/`pickPrimaryRole` from `@/lib/roles` rather than comparing
+  // this directly.
+  roles: UserRole[];
   name: string;
   email: string;
   phone: string;
@@ -101,6 +106,13 @@ export interface GateScan {
   hostelGateId: string;
 }
 
+export interface PrintRequest {
+  status: "requested" | "printed";
+  requestedAt: string; // ISO timestamp
+  printedAt: string | null;
+  printedBy: string | null; // print_shop uid
+}
+
 export interface OutpassVerification {
   mode: "manual_call" | "whatsapp";
   verifiedBy: string | null;
@@ -129,7 +141,10 @@ export interface Outpass {
   tutorApproval: ApprovalRecord | null;
   deputyWardenApproval: ApprovalRecord | null;
   chiefWardenApproval: ApprovalRecord | null;
-  qrPayloadHash: string | null;
+  // Optional: set once the student sends an issued pass to the print shop.
+  // Added additively, like `verificationSlotDateTime`, so it doesn't
+  // disturb existing Outpass reads/writes.
+  printRequest?: PrintRequest;
   gateExitScan: GateScan | null;
   gateEntryScan: GateScan | null;
   createdAt: string; // ISO timestamp
@@ -140,4 +155,19 @@ export interface AppSettings {
   currentPhase: 1 | 2 | 3;
   slotDurationMinutes: number;
   whatsappVerificationEnabled: boolean;
+}
+
+// A pending faculty/staff invite created by the admin (see
+// src/lib/admin/actions.ts createStaffInvite / src/lib/auth/staffOnboarding.ts).
+// Keyed by lowercased email in the `staffInvites` collection. Consumed (and
+// deleted) the first time that email signs in with Google and has no
+// `users/{uid}` profile yet.
+export interface StaffInvite {
+  email: string;
+  roles: UserRole[];
+  name?: string;
+  phone?: string;
+  hostelIds?: string[];
+  createdAt: string; // ISO timestamp
+  createdBy: string; // admin uid
 }

@@ -45,6 +45,13 @@ const styles = StyleSheet.create({
   passCode: {
     fontSize: 8,
     color: "#555555",
+    textAlign: "right",
+  },
+  qrImage: {
+    width: 40,
+    height: 40,
+    marginLeft: "auto",
+    marginBottom: 2,
   },
   orgLine: {
     fontSize: 8,
@@ -162,7 +169,15 @@ function SignatureBox({
   );
 }
 
-function CopyBlock({ label, outpass }: { label: string; outpass: Outpass }) {
+function CopyBlock({
+  label,
+  outpass,
+  qrDataUrl,
+}: {
+  label: string;
+  outpass: Outpass;
+  qrDataUrl: string;
+}) {
   const s = outpass.studentSnapshot;
   const verifiedAt = outpass.verification?.verifiedAt;
 
@@ -177,7 +192,11 @@ function CopyBlock({ label, outpass }: { label: string; outpass: Outpass }) {
           <Text style={styles.copyLabel}>{label}</Text>
           <Text style={styles.orgLine}>SRIT Hostel Outpass</Text>
         </View>
-        <Text style={styles.passCode}>{outpass.passCode}</Text>
+        <View>
+          {/* eslint-disable-next-line jsx-a11y/alt-text */}
+          <Image src={qrDataUrl} style={styles.qrImage} />
+          <Text style={styles.passCode}>{outpass.passCode}</Text>
+        </View>
       </View>
 
       <View style={styles.fieldGrid}>
@@ -213,15 +232,29 @@ function CopyBlock({ label, outpass }: { label: string; outpass: Outpass }) {
   );
 }
 
-export function OutpassPdfDocument({ outpass }: { outpass: Outpass }) {
+export function OutpassPdfDocument({
+  outpass,
+  qrDataUrl,
+}: {
+  outpass: Outpass;
+  qrDataUrl: string;
+}) {
   return (
     <Document title={`Outpass ${outpass.passCode}`}>
       <Page size="A4" style={styles.page}>
-        <CopyBlock label="Deputy Warden Copy" outpass={outpass} />
+        <CopyBlock label="Deputy Warden Copy" outpass={outpass} qrDataUrl={qrDataUrl} />
         <View style={styles.divider} />
-        <CopyBlock label="Security Gate Copy — Leaving Hostel" outpass={outpass} />
+        <CopyBlock
+          label="Security Gate Copy — Leaving Hostel"
+          outpass={outpass}
+          qrDataUrl={qrDataUrl}
+        />
         <View style={styles.divider} />
-        <CopyBlock label="Security Gate Copy — Entering Hostel" outpass={outpass} />
+        <CopyBlock
+          label="Security Gate Copy — Entering Hostel"
+          outpass={outpass}
+          qrDataUrl={qrDataUrl}
+        />
       </Page>
     </Document>
   );

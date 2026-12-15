@@ -42,7 +42,13 @@ const CHIEF_GROUPS: StatusGroup[] = [
 
 export default async function WardenDashboardPage() {
   const user = await requireRole(["deputy_warden", "chief_warden"]);
-  const groups = user.role === "chief_warden" ? CHIEF_GROUPS : DEPUTY_GROUPS;
+  // A person can hold both warden levels at once (e.g. covering one hostel
+  // as deputy and another as chief) — show every queue that applies to
+  // them, not just one.
+  const groups = [
+    ...(user.roles.includes("deputy_warden") ? DEPUTY_GROUPS : []),
+    ...(user.roles.includes("chief_warden") ? CHIEF_GROUPS : []),
+  ];
 
   const groupsWithOutpasses = await Promise.all(
     groups.map(async (group) => ({
@@ -54,7 +60,12 @@ export default async function WardenDashboardPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text-primary">
-        {user.role === "chief_warden" ? "Chief Warden" : "Deputy Warden"} Dashboard
+        {user.roles.includes("chief_warden") && user.roles.includes("deputy_warden")
+          ? "Warden"
+          : user.roles.includes("chief_warden")
+            ? "Chief Warden"
+            : "Deputy Warden"}{" "}
+        Dashboard
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
         Welcome, {user.name}. Here&apos;s what&apos;s waiting on you.

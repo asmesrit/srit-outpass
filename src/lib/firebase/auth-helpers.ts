@@ -51,13 +51,16 @@ export async function signInWithIdentifier(
 }
 
 /** Role -> post-login landing page, shared by `establishSession()` and the
- * signature page's "Continue" button so the mapping stays in one place. */
+ * signature page's "Continue" button so the mapping stays in one place. For
+ * a multi-role user, pick which entry to use with `pickPrimaryRole()` from
+ * `@/lib/roles`. */
 export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
   student: "/student",
   tutor: "/tutor/queue",
   deputy_warden: "/warden/dashboard",
   chief_warden: "/warden/dashboard",
-  security: "/security/manual",
+  security: "/security/scan",
+  print_shop: "/print-shop/queue",
   admin: "/admin/users",
 };
 
@@ -67,13 +70,13 @@ export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
  * called right after a successful `signInWithGoogle()` or
  * `signInWithIdentifier()` call.
  *
- * Returns the user's role, or `null` if they're authenticated with Firebase
- * but have no `users/{uid}` profile yet (a brand-new student who just
- * signed in with Google for the first time) — callers should send a `null`
- * result to `/signup` to complete onboarding rather than treating it as a
- * login failure.
+ * Returns the user's roles, or `null` if they're authenticated with
+ * Firebase but have no `users/{uid}` profile yet (a brand-new student who
+ * just signed in with Google for the first time) — callers should send a
+ * `null` result to `/signup` to complete onboarding rather than treating it
+ * as a login failure.
  */
-export async function establishSession(): Promise<UserRole | null> {
+export async function establishSession(): Promise<UserRole[] | null> {
   const user = auth.currentUser;
   if (!user) {
     throw new Error("No signed-in Firebase user to establish a session for.");
@@ -91,6 +94,6 @@ export async function establishSession(): Promise<UserRole | null> {
     throw new Error("Failed to establish server session.");
   }
 
-  const { role } = (await response.json()) as { role: UserRole | null };
-  return role;
+  const { roles } = (await response.json()) as { roles: UserRole[] | null };
+  return roles;
 }

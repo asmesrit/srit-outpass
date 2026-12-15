@@ -1,6 +1,8 @@
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
+import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -8,6 +10,7 @@ import { canTransition } from "@/lib/outpass/stateMachine";
 import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
+import { RequestPrintButton } from "./RequestPrintButton";
 
 type StepState = "done" | "failed" | "pending" | "skipped";
 
@@ -74,10 +77,7 @@ function buildSteps(outpass: Outpass): Step[] {
     },
     {
       label: "Pass Issued",
-      state:
-        PASS_ISSUED_OR_LATER.includes(outpass.status) || outpass.qrPayloadHash
-          ? "done"
-          : "pending",
+      state: PASS_ISSUED_OR_LATER.includes(outpass.status) ? "done" : "pending",
     },
     {
       label: "Out",
@@ -158,6 +158,11 @@ export default async function OutpassDetailPage({
   const steps = buildSteps(outpass);
   const canCancel = canTransition(outpass.status, "CANCELLED");
   const showPdfLink = PASS_ISSUED_OR_LATER.includes(outpass.status);
+  const canRequestPrint =
+    (outpass.status === "PASS_ISSUED" || outpass.status === "OUT") && !outpass.printRequest;
+  const qrDataUrl = showPdfLink
+    ? await QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 })
+    : null;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
@@ -250,6 +255,26 @@ export default async function OutpassDetailPage({
         </ol>
       </section>
 
+      {qrDataUrl && (
+        <section className="mt-6 flex flex-col items-center rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Your Pass QR
+          </h2>
+          <p className="mt-1 text-xs text-text-secondary">
+            Show this to security at the gate — or they can type the code below.
+          </p>
+          <Image
+            src={qrDataUrl}
+            alt="Pass QR code"
+            width={160}
+            height={160}
+            className="mt-4"
+            unoptimized
+          />
+          <p className="mt-2 font-mono text-sm text-text-primary">{outpass.passCode}</p>
+        </section>
+      )}
+
       <div className="mt-6 flex flex-wrap items-center gap-3">
         {showPdfLink && (
           <a
@@ -261,8 +286,24 @@ export default async function OutpassDetailPage({
             Download Pass (PDF)
           </a>
         )}
+        {canRequestPrint && <RequestPrintButton outpassId={outpass.id} />}
         {canCancel && <CancelButton outpassId={outpass.id} />}
       </div>
+
+      {outpass.printRequest && (
+        <p
+          className={clsx(
+            "mt-3 rounded-md px-3 py-2 text-sm font-medium",
+            outpass.printRequest.status === "printed"
+              ? "bg-success/10 text-success"
+              : "bg-accent/10 text-accent-dark"
+          )}
+        >
+          {outpass.printRequest.status === "printed"
+            ? "Your pass has been printed — come collect it from the print shop."
+            : "Sent to the print shop — printing in progress."}
+        </p>
+      )}
     </div>
   );
 }

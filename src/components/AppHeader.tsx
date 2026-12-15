@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { UserProfile, UserRole } from "@/lib/types";
+import { pickPrimaryRole } from "@/lib/roles";
+import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
 import { UserMenu } from "@/components/UserMenu";
 import { MobileNav } from "@/components/MobileNav";
 
@@ -24,17 +26,39 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
   ],
-  security: [{ href: "/security/manual", label: "Gate Desk" }],
+  security: [
+    { href: "/security/scan", label: "Scan QR" },
+    { href: "/security/manual", label: "Manual Entry" },
+  ],
+  print_shop: [{ href: "/print-shop/queue", label: "Print Queue" }],
   admin: [
     { href: "/admin/users", label: "Users" },
     { href: "/admin/hostels", label: "Hostels" },
     { href: "/admin/settings", label: "Settings" },
+    { href: "/admin/insights", label: "Insights" },
   ],
 };
 
+// A person can hold more than one role (e.g. a tutor who is also a
+// deputy warden) — the nav shows the union of every role's items instead of
+// picking just one, deduped by href in case two roles share a link (like
+// deputy_warden/chief_warden both pointing at /warden/dashboard).
+function navItemsForRoles(roles: UserRole[]): NavItem[] {
+  const seen = new Set<string>();
+  const items: NavItem[] = [];
+  for (const role of roles) {
+    for (const item of NAV_ITEMS_BY_ROLE[role] ?? []) {
+      if (seen.has(item.href)) continue;
+      seen.add(item.href);
+      items.push(item);
+    }
+  }
+  return items;
+}
+
 export function AppHeader({ user }: { user: UserProfile }) {
-  const navItems = NAV_ITEMS_BY_ROLE[user.role];
-  const homeHref = navItems[0]?.href ?? "/login";
+  const navItems = navItemsForRoles(user.roles);
+  const homeHref = ROLE_HOME_ROUTES[pickPrimaryRole(user.roles)] ?? "/login";
 
   return (
     <header className="sticky top-0 z-10 bg-primary shadow-[0_1px_0_0_rgba(255,255,255,0.08)]">

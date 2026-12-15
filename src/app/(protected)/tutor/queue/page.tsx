@@ -51,7 +51,7 @@ export default async function TutorQueuePage() {
           <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
           <p className="mt-1 text-sm text-text-secondary">
             Outpass requests from your students awaiting your approval. You
-            can approve before or after the warden's parent verification.
+            can approve before or after the warden&apos;s parent verification.
           </p>
         </div>
         {myOutpasses.length > 0 && (

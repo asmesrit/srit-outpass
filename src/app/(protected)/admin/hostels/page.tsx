@@ -12,7 +12,7 @@ export default async function AdminHostelsPage() {
     adminDb.collection("hostels").orderBy("name").get(),
     adminDb
       .collection("users")
-      .where("role", "in", ["deputy_warden", "chief_warden"])
+      .where("roles", "array-contains-any", ["deputy_warden", "chief_warden"])
       .get(),
     adminDb.collection("wardenAssignments").get(),
   ]);
@@ -21,10 +21,14 @@ export default async function AdminHostelsPage() {
 
   const wardens = wardensSnap.docs.map((doc) => {
     const data = doc.data();
+    const roles = (data.roles as string[]) ?? [];
+    const levels = roles.filter(
+      (r): r is "deputy_warden" | "chief_warden" => r === "deputy_warden" || r === "chief_warden"
+    );
     return {
       uid: doc.id,
       name: data.name as string,
-      level: data.role as "deputy_warden" | "chief_warden",
+      levels,
     };
   });
 

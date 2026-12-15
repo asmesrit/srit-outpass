@@ -10,6 +10,9 @@ import {
   signInWithGoogle,
   signInWithIdentifier,
 } from "@/lib/firebase/auth-helpers";
+import { provisionStaffFromInvite } from "@/lib/auth/staffOnboarding";
+import { pickPrimaryRole } from "@/lib/roles";
+import { auth } from "@/lib/firebase/client";
 import { Footer } from "@/components/Footer";
 
 export default function LoginPage() {
@@ -24,12 +27,22 @@ export default function LoginPage() {
     setLoading("google");
     try {
       await signInWithGoogle();
-      const role = await establishSession();
-      // A null role means this Google account has never finished onboarding
-      // (no users/{uid} profile yet) — send them to sign-up to complete it
-      // instead of erroring, since clicking "Sign in" instead of "Sign up"
-      // is an easy mistake for a first-time student to make.
-      router.push((role && ROLE_HOME_ROUTES[role]) || "/signup");
+
+      // If this email was pre-approved by the admin as faculty/staff (no
+      // users/{uid} profile yet), auto-provision their profile from that
+      // invite before reading the session role — a no-op for everyone else
+      // (returning users, or a first-time student with no invite).
+      const idToken = await auth.currentUser?.getIdToken();
+      if (idToken) {
+        await provisionStaffFromInvite(idToken);
+      }
+
+      const roles = await establishSession();
+      // A null roles means this Google account has never finished
+      // onboarding (no users/{uid} profile yet) — send them to sign-up to
+      // complete it instead of erroring, since clicking "Sign in" instead
+      // of "Sign up" is an easy mistake for a first-time student to make.
+      router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch {
       setError("Google sign-in failed. Please try again.");
       setLoading(null);
@@ -42,8 +55,8 @@ export default function LoginPage() {
     setLoading("password");
     try {
       await signInWithIdentifier(identifier, password);
-      const role = await establishSession();
-      router.push((role && ROLE_HOME_ROUTES[role]) || "/signup");
+      const roles = await establishSession();
+      router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch (err) {
       setError(
         err instanceof Error && err.message

@@ -1,0 +1,138 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { createStaffInvite } from "@/lib/admin/actions";
+import type { StaffRole } from "@/lib/admin/actions";
+import { ROLE_LABELS } from "@/lib/roles";
+
+const ROLE_OPTIONS: StaffRole[] = [
+  "tutor",
+  "deputy_warden",
+  "chief_warden",
+  "security",
+  "print_shop",
+  "admin",
+];
+
+export function InviteFacultyForm() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [roles, setRoles] = useState<StaffRole[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  function toggleRole(role: StaffRole) {
+    setRoles((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]));
+  }
+
+  const onSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+    if (roles.length === 0) {
+      setError("Select at least one role");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await createStaffInvite({
+        email,
+        roles,
+        name: name || undefined,
+        phone: phone || undefined,
+      });
+      setSuccess(`Invite created for ${email}. They can now sign in with Google.`);
+      setEmail("");
+      setName("");
+      setPhone("");
+      setRoles([]);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create invite.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={onSubmit}
+      className="grid grid-cols-1 gap-4 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:grid-cols-2"
+    >
+      <div>
+        <label className="block text-sm font-medium text-text-primary">College Email</label>
+        <input
+          required
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="name@sritcbe.ac.in"
+          className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-text-primary">
+          Name <span className="text-text-secondary">(optional)</span>
+        </label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-text-primary">
+          Phone <span className="text-text-secondary">(optional)</span>
+        </label>
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+      </div>
+
+      <div className="sm:col-span-2">
+        <span className="block text-sm font-medium text-text-primary">Access to grant</span>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+          {ROLE_OPTIONS.map((role) => (
+            <label key={role} className="flex items-center gap-1.5 text-sm text-text-primary">
+              <input
+                type="checkbox"
+                checked={roles.includes(role)}
+                onChange={() => toggleRole(role)}
+              />
+              {ROLE_LABELS[role]}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {error && (
+        <p className="sm:col-span-2 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {success && (
+        <p className="sm:col-span-2 rounded-md bg-success/10 px-3 py-2 text-sm text-success">
+          {success}
+        </p>
+      )}
+
+      <div className="sm:col-span-2">
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isSubmitting ? "Inviting…" : "Invite Faculty"}
+        </button>
+      </div>
+    </form>
+  );
+}

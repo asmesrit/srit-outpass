@@ -84,7 +84,7 @@ export type CompleteOnboardingResult = { ok: true } | { ok: false; error: string
  * loads — see /api/auth/session). Re-verifies the college email domain and
  * that no profile already exists, since this is a Server Action and must
  * never trust the client alone. This is the ONLY place a student account's
- * `role: "student"` custom claim and Firestore profile get created.
+ * `roles: ["student"]` custom claim and Firestore profile get created.
  */
 export async function completeStudentOnboarding(
   input: CompleteOnboardingInput
@@ -121,13 +121,13 @@ export async function completeStudentOnboarding(
   }
 
   try {
-    await adminAuth.setCustomUserClaims(decoded.uid, { role: "student" });
+    await adminAuth.setCustomUserClaims(decoded.uid, { roles: ["student"] });
     await adminDb
       .collection("users")
       .doc(decoded.uid)
       .set({
         uid: decoded.uid,
-        role: "student",
+        roles: ["student"],
         email,
         signatureUrl: null,
         fcmTokens: [],

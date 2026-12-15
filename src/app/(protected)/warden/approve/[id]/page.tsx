@@ -58,9 +58,17 @@ export default async function WardenApprovePage({
   if (!snap.exists) notFound();
   const outpass = { id: snap.id, ...snap.data() } as Outpass;
 
-  const expectedStatus =
-    user.role === "deputy_warden" ? "TUTOR_APPROVED" : "DEPUTY_WARDEN_APPROVED";
-  const canAct = outpass.status === expectedStatus;
+  // A person can hold both warden levels — figure out which capacity (if
+  // any) applies to THIS outpass from its current status, rather than
+  // assuming a single role.
+  const canActAsDeputy =
+    user.roles.includes("deputy_warden") && outpass.status === "TUTOR_APPROVED";
+  const canActAsChief =
+    user.roles.includes("chief_warden") && outpass.status === "DEPUTY_WARDEN_APPROVED";
+  const canAct = canActAsDeputy || canActAsChief;
+  const actingRole: "deputy_warden" | "chief_warden" = canActAsChief
+    ? "chief_warden"
+    : "deputy_warden";
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
@@ -149,7 +157,7 @@ export default async function WardenApprovePage({
         )}
 
         {canAct ? (
-          <ApproveAction outpassId={outpass.id} role={user.role} disabled={!user.signatureUrl} />
+          <ApproveAction outpassId={outpass.id} role={actingRole} disabled={!user.signatureUrl} />
         ) : (
           <p className="mt-4 text-sm text-text-secondary">
             This outpass is not currently awaiting your approval (status: {outpass.status}).

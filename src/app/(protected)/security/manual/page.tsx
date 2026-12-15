@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -20,10 +21,14 @@ export default async function SecurityManualGatePage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <h1 className="text-2xl font-semibold text-text-primary">Gate Desk</h1>
+      <h1 className="text-2xl font-semibold text-text-primary">Manual Entry</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        Enter the pass code printed on the student&apos;s copy, then tap Record Exit or
-        Record Entry.
+        Type the pass code printed on the student&apos;s copy, then tap Record Exit or
+        Record Entry. Prefer scanning? Use{" "}
+        <Link href="/security/scan" className="font-medium text-primary hover:underline">
+          Scan QR
+        </Link>{" "}
+        instead.
       </p>
 
       <div className="mt-6">

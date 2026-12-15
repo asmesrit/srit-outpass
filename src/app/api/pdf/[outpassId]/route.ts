@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { NextResponse } from "next/server";
 import { renderToStream } from "@react-pdf/renderer";
 import type { DocumentProps } from "@react-pdf/renderer";
+import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { OutpassPdfDocument } from "@/lib/pdf/OutpassPdfDocument";
@@ -30,6 +31,7 @@ export async function GET(
     "deputy_warden",
     "chief_warden",
     "security",
+    "print_shop",
     "admin",
   ]);
 
@@ -42,7 +44,7 @@ export async function GET(
 
   const outpass = { id: snap.id, ...snap.data() } as Outpass;
 
-  if (user.role === "student" && outpass.studentId !== user.uid) {
+  if (user.roles.includes("student") && outpass.studentId !== user.uid) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -50,8 +52,10 @@ export async function GET(
     return NextResponse.json({ error: "Pass not yet issued" }, { status: 400 });
   }
 
+  const qrDataUrl = await QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 });
+
   const stream = await renderToStream(
-    createElement(OutpassPdfDocument, { outpass }) as unknown as ReactElement<DocumentProps>
+    createElement(OutpassPdfDocument, { outpass, qrDataUrl }) as unknown as ReactElement<DocumentProps>
   );
 
   return new NextResponse(stream as unknown as ReadableStream, {
