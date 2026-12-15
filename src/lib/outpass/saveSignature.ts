@@ -6,10 +6,11 @@ import { adminDb } from "@/lib/firebase/admin";
 // Firebase Storage now requires the Blaze (pay-as-you-go) plan even to use
 // its free-tier quota — this project stays on the free Spark plan instead,
 // so a signature is stored as a base64 PNG data URL directly on the
-// Firestore document rather than as a Storage file. A trimmed signature
-// canvas is a few KB to a few tens of KB, nowhere near Firestore's 1MB
-// per-document limit (and it gets embedded up to 4 times per outpass, via
-// the per-approval signatureUrl snapshots — still comfortably under the
+// Firestore document rather than as a Storage file. A signature canvas PNG
+// (mostly flat white background, which compresses very well) is typically
+// a few KB to a few tens of KB, nowhere near Firestore's 1MB per-document
+// limit (and it gets embedded up to 4 times per outpass, via the
+// per-approval signatureUrl snapshots — still comfortably under the
 // limit), so this guard is a generous sanity cap, not a tight budget.
 const MAX_DATA_URL_LENGTH = 400_000; // ~290KB of actual image bytes
 
@@ -29,8 +30,8 @@ export type SaveSignatureResult =
 
 /**
  * Server Action. Input: `{ uid, dataUrl }` where `dataUrl` is a base64 PNG
- * data URL (as produced by `SignatureCanvas.getTrimmedCanvas().toDataURL()`
- * in `src/components/SignaturePad.tsx`). Stores it directly on
+ * data URL (as produced by `SignatureCanvas.toDataURL()` in
+ * `src/components/SignaturePad.tsx`). Stores it directly on
  * `users/{uid}.signatureUrl` — the field name is kept for compatibility with
  * every other agent's code that reads it, even though it now holds a data
  * URL rather than a Storage URL. Both `<img src="...">` and

@@ -34,7 +34,12 @@ export function SignaturePad({
     const canvas = sigCanvasRef.current;
     if (!canvas || canvas.isEmpty()) return;
 
-    const dataUrl = canvas.getTrimmedCanvas().toDataURL("image/png");
+    // Not using getTrimmedCanvas() here: it depends on the separate
+    // `trim-canvas` package, whose CJS/ESM interop breaks under this
+    // project's webpack build (throws "v is not a function" at runtime in
+    // production). Every place a signature is displayed already sizes it
+    // with object-contain, so the untrimmed whitespace margin is harmless.
+    const dataUrl = canvas.toDataURL("image/png");
     await onSave(dataUrl);
   }
 
