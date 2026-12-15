@@ -21,15 +21,15 @@ export function ApproveAction({
   function submit() {
     setError(null);
     startTransition(async () => {
-      try {
-        if (role === "chief_warden") {
-          await approveAsChiefWarden(outpassId);
-        } else {
-          await approveAsDeputyWarden(outpassId);
-        }
+      const result =
+        role === "chief_warden"
+          ? await approveAsChiefWarden(outpassId)
+          : await approveAsDeputyWarden(outpassId);
+
+      if (result.ok) {
         setDone(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong.");
+      } else {
+        setError(result.error);
       }
     });
   }

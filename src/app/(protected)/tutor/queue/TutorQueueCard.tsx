@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { approveAsTutor } from "@/lib/outpass/wardenActions";
 
@@ -11,11 +12,11 @@ export function TutorQueueCard({ outpassId }: { outpassId: string }) {
   function act(decision: "approved" | "rejected") {
     setError(null);
     startTransition(async () => {
-      try {
-        await approveAsTutor(outpassId, decision);
+      const result = await approveAsTutor(outpassId, decision);
+      if (result.ok) {
         setDone(decision);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong.");
+      } else {
+        setError(result.error);
       }
     });
   }
@@ -30,7 +31,20 @@ export function TutorQueueCard({ outpassId }: { outpassId: string }) {
 
   return (
     <div className="mt-4">
-      {error && <p className="mb-2 text-sm text-danger">{error}</p>}
+      {error && (
+        <p className="mb-2 text-sm text-danger">
+          {error}
+          {error.toLowerCase().includes("signature") && (
+            <>
+              {" "}
+              <Link href="/account/signature" className="font-semibold underline">
+                Set it up now
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      )}
       <div className="flex gap-3">
         <button
           type="button"

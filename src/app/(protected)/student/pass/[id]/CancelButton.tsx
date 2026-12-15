@@ -13,19 +13,14 @@ export function CancelButton({ outpassId }: { outpassId: string }) {
   const handleCancel = async () => {
     setError(null);
     setIsPending(true);
-    try {
-      await cancelOutpass(outpassId);
+    const result = await cancelOutpass(outpassId);
+    if (result.ok) {
       router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "This pass can no longer be cancelled."
-      );
-    } finally {
-      setIsPending(false);
-      setConfirming(false);
+    } else {
+      setError(result.error);
     }
+    setIsPending(false);
+    setConfirming(false);
   };
 
   if (!confirming) {

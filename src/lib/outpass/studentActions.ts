@@ -37,39 +37,56 @@ const createOutpassSchema = z
 
 export type CreateOutpassInput = z.infer<typeof createOutpassSchema>;
 
+export type CreateOutpassResult =
+  | { ok: true; id: string }
+  | { ok: false; error: string };
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+function toActionResult(err: unknown): { ok: false; error: string } {
+  if (err instanceof z.ZodError) {
+    return { ok: false, error: err.issues[0]?.message ?? "Invalid input." };
+  }
+  return {
+    ok: false,
+    error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+  };
+}
+
 /**
  * Creates a new outpass request for the currently signed-in student.
  * Re-validates everything server-side (role, signature, input shape) since
- * this Server Action must never trust the client.
+ * this Server Action must never trust the client. Returns a result object
+ * instead of throwing — Next.js redacts thrown Server Action error
+ * messages in production, which would otherwise turn a validation failure
+ * into an opaque "Minified React error" crash instead of a friendly
+ * message. `requireRole()` stays outside the try/catch so its
+ * redirect-to-/login is never swallowed.
  */
 export async function createOutpass(
   input: CreateOutpassInput
-): Promise<{ id: string }> {
+): Promise<CreateOutpassResult> {
   const user = await requireRole(["student"]);
+  try {
+    if (!user.signatureUrl) {
+      throw new Error("Please set up your signature before submitting a request.");
+    }
 
-  if (!user.signatureUrl) {
-    throw new Error(
-      "Please set up your signature before submitting a request."
-    );
-  }
+    const parsed = createOutpassSchema.parse(input);
 
-  const parsed = createOutpassSchema.parse(input);
+    if (
+      !user.hostelId ||
+      !user.registerNumber ||
+      !user.className ||
+      !user.year ||
+      !user.roomNo ||
+      !user.floor ||
+      !user.parentPhone
+    ) {
+      throw new Error("Your student profile is incomplete. Please contact your warden.");
+    }
 
-  if (
-    !user.hostelId ||
-    !user.registerNumber ||
-    !user.className ||
-    !user.year ||
-    !user.roomNo ||
-    !user.floor ||
-    !user.parentPhone
-  ) {
-    throw new Error(
-      "Your student profile is incomplete. Please contact your warden."
-    );
-  }
-
-  const hostelSnap = await adminDb
+    const hostelSnap = await adminDb
     .collection("hostels")
     .doc(user.hostelId)
     .get();
@@ -149,7 +166,10 @@ export async function createOutpass(
     console.error("createOutpass: failed to notify wardens", err);
   }
 
-  return { id: docRef.id };
+  return { ok: true, id: docRef.id };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }
 
 /**
@@ -157,9 +177,9 @@ export async function createOutpass(
  * Relies on assertTransition() to reject cancellation of passes that are
  * already in a terminal state — callers should surface that error message.
  */
-export async function cancelOutpass(outpassId: string): Promise<void> {
+export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
   const user = await requireRole(["student"]);
-
+  try {
   const ref = adminDb.collection("outpasses").doc(outpassId);
   const snap = await ref.get();
 
@@ -180,4 +200,8 @@ export async function cancelOutpass(outpassId: string): Promise<void> {
     status: "CANCELLED" satisfies OutpassStatus,
     updatedAt: new Date().toISOString(),
   });
+  return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }

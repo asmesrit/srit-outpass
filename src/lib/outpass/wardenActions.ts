@@ -16,6 +16,25 @@ import type { AcademicYear, ApprovalRecord, Outpass, UserProfile } from "@/lib/t
 // `assertTransition()`, and re-checks the caller's authorization
 // server-side via `isWardenResponsibleFor` / tutor-id matching — the UI
 // only ever hides buttons for UX, it never gates anything on its own.
+//
+// Every exported action returns an `{ ok: true } | { ok: false; error }`
+// result instead of throwing. Next.js redacts the message of any error that
+// escapes a Server Action in production (replaced with a generic
+// "Minified React error" + digest, visible only in server logs) — so a
+// validation failure like "please set up your signature first" would
+// otherwise crash the whole page instead of showing a friendly inline
+// message. `requireRole()` is always called OUTSIDE the try/catch so its
+// redirect-to-/login (itself implemented via a thrown Next.js redirect
+// signal) is never accidentally swallowed by our own catch block.
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
+
+function toActionResult(err: unknown): ActionResult {
+  return {
+    ok: false,
+    error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+  };
+}
 
 async function getOutpassOrThrow(outpassId: string): Promise<Outpass> {
   const ref = adminDb.collection("outpasses").doc(outpassId);
@@ -47,40 +66,46 @@ async function getStudentProfile(studentId: string): Promise<UserProfile> {
 export async function allotSlot(
   outpassId: string,
   slotDateTime: string
-): Promise<void> {
+): Promise<ActionResult> {
   const user = await requireRole(["deputy_warden", "chief_warden"]);
-  const outpass = await getOutpassOrThrow(outpassId);
+  try {
+    const outpass = await getOutpassOrThrow(outpassId);
 
-  assertTransition(outpass.status, "SLOT_ALLOTTED");
+    assertTransition(outpass.status, "SLOT_ALLOTTED");
 
-  const student = await getStudentProfile(outpass.studentId);
-  const hostelId = student.hostelId;
-  const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-  if (!hostelId) {
-    throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    const student = await getStudentProfile(outpass.studentId);
+    const hostelId = student.hostelId;
+    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+    if (!hostelId) {
+      throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    }
+
+    const responsible =
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+    if (!responsible) {
+      throw new Error("You are not assigned to this student's hostel/year.");
+    }
+
+    const now = new Date().toISOString();
+    await adminDb.collection("outpasses").doc(outpassId).update({
+      status: "SLOT_ALLOTTED",
+      slotAllottedBy: user.uid,
+      slotAllottedAt: now,
+      verificationSlotDateTime: slotDateTime,
+      updatedAt: now,
+    });
+
+    await sendPushToUser(outpass.studentId, {
+      title: "Verification slot allotted",
+      body: `Your verification slot is ${slotDateTime}`,
+      data: { url: "/student" },
+    });
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
   }
-
-  const responsible =
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
-  if (!responsible) {
-    throw new Error("You are not assigned to this student's hostel/year.");
-  }
-
-  const now = new Date().toISOString();
-  await adminDb.collection("outpasses").doc(outpassId).update({
-    status: "SLOT_ALLOTTED",
-    slotAllottedBy: user.uid,
-    slotAllottedAt: now,
-    verificationSlotDateTime: slotDateTime,
-    updatedAt: now,
-  });
-
-  await sendPushToUser(outpass.studentId, {
-    title: "Verification slot allotted",
-    body: `Your verification slot is ${slotDateTime}`,
-    data: { url: "/student" },
-  });
 }
 
 /**
@@ -91,69 +116,75 @@ export async function allotSlot(
 export async function markVerified(
   outpassId: string,
   decision: "approved" | "declined"
-): Promise<void> {
+): Promise<ActionResult> {
   const user = await requireRole(["deputy_warden", "chief_warden"]);
-  const outpass = await getOutpassOrThrow(outpassId);
+  try {
+    const outpass = await getOutpassOrThrow(outpassId);
 
-  const target = decision === "approved" ? "PARENT_VERIFIED" : "PARENT_DECLINED";
-  assertTransition(outpass.status, target);
+    const target = decision === "approved" ? "PARENT_VERIFIED" : "PARENT_DECLINED";
+    assertTransition(outpass.status, target);
 
-  const student = await getStudentProfile(outpass.studentId);
-  const hostelId = student.hostelId;
-  const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-  if (!hostelId) {
-    throw new Error("Student has no assigned hostel; cannot route this outpass.");
-  }
+    const student = await getStudentProfile(outpass.studentId);
+    const hostelId = student.hostelId;
+    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+    if (!hostelId) {
+      throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    }
 
-  const responsible =
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
-  if (!responsible) {
-    throw new Error("You are not assigned to this student's hostel/year.");
-  }
+    const responsible =
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+    if (!responsible) {
+      throw new Error("You are not assigned to this student's hostel/year.");
+    }
 
-  const now = new Date().toISOString();
-  let finalStatus = target;
-  if (decision === "declined") {
-    // Validate the full hop (PARENT_DECLINED -> CLOSED_DECLINED) but only
-    // ever persist the final resulting status.
-    assertTransition("PARENT_DECLINED", "CLOSED_DECLINED");
-    finalStatus = "CLOSED_DECLINED";
-  }
+    const now = new Date().toISOString();
+    let finalStatus = target;
+    if (decision === "declined") {
+      // Validate the full hop (PARENT_DECLINED -> CLOSED_DECLINED) but only
+      // ever persist the final resulting status.
+      assertTransition("PARENT_DECLINED", "CLOSED_DECLINED");
+      finalStatus = "CLOSED_DECLINED";
+    }
 
-  await adminDb
-    .collection("outpasses")
-    .doc(outpassId)
-    .update({
-      status: finalStatus,
-      verification: {
-        ...outpass.verification,
-        verifiedBy: user.uid,
-        verifiedAt: now,
-        parentResponse: decision === "approved" ? "approved" : "declined",
-      },
-      updatedAt: now,
-    });
+    await adminDb
+      .collection("outpasses")
+      .doc(outpassId)
+      .update({
+        status: finalStatus,
+        verification: {
+          ...outpass.verification,
+          verifiedBy: user.uid,
+          verifiedAt: now,
+          parentResponse: decision === "approved" ? "approved" : "declined",
+        },
+        updatedAt: now,
+      });
 
-  if (decision === "approved") {
-    await sendPushToUser(outpass.studentId, {
-      title: "Parent verified",
-      body: "Your parent verification is complete. Awaiting tutor approval.",
-      data: { url: "/student" },
-    });
-    if (student.tutorId) {
-      await sendPushToUser(student.tutorId, {
-        title: "Outpass awaiting your approval",
-        body: `${outpass.studentSnapshot.name}'s outpass is awaiting tutor approval.`,
-        data: { url: "/tutor/queue" },
+    if (decision === "approved") {
+      await sendPushToUser(outpass.studentId, {
+        title: "Parent verified",
+        body: "Your parent verification is complete. Awaiting tutor approval.",
+        data: { url: "/student" },
+      });
+      if (student.tutorId) {
+        await sendPushToUser(student.tutorId, {
+          title: "Outpass awaiting your approval",
+          body: `${outpass.studentSnapshot.name}'s outpass is awaiting tutor approval.`,
+          data: { url: "/tutor/queue" },
+        });
+      }
+    } else {
+      await sendPushToUser(outpass.studentId, {
+        title: "Parent declined",
+        body: "Your parent did not verify this outpass request. It has been closed.",
+        data: { url: "/student" },
       });
     }
-  } else {
-    await sendPushToUser(outpass.studentId, {
-      title: "Parent declined",
-      body: "Your parent did not verify this outpass request. It has been closed.",
-      data: { url: "/student" },
-    });
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
   }
 }
 
@@ -165,68 +196,74 @@ export async function approveAsTutor(
   outpassId: string,
   decision: "approved" | "rejected",
   remarks?: string
-): Promise<void> {
+): Promise<ActionResult> {
   const user = await requireRole(["tutor"]);
-  const outpass = await getOutpassOrThrow(outpassId);
-  const student = await getStudentProfile(outpass.studentId);
+  try {
+    const outpass = await getOutpassOrThrow(outpassId);
+    const student = await getStudentProfile(outpass.studentId);
 
-  if (student.tutorId !== user.uid) {
-    throw new Error("You are not the assigned tutor for this student.");
-  }
-
-  if (!user.signatureUrl) {
-    throw new Error("Please set up your signature first");
-  }
-
-  const target = decision === "approved" ? "TUTOR_APPROVED" : "TUTOR_REJECTED";
-  assertTransition(outpass.status, target);
-
-  const now = new Date().toISOString();
-  const approvalRecord: ApprovalRecord = {
-    by: user.uid,
-    at: now,
-    decision,
-    signatureUrl: user.signatureUrl,
-  };
-
-  let finalStatus = target;
-  if (decision === "rejected") {
-    assertTransition("TUTOR_REJECTED", "CLOSED_REJECTED");
-    finalStatus = "CLOSED_REJECTED";
-  }
-
-  await adminDb.collection("outpasses").doc(outpassId).update({
-    status: finalStatus,
-    tutorApproval: approvalRecord,
-    updatedAt: now,
-    ...(remarks ? { tutorRemarks: remarks } : {}),
-  });
-
-  if (decision === "approved") {
-    await sendPushToUser(outpass.studentId, {
-      title: "Tutor approved",
-      body: "Your tutor approved your outpass. Awaiting deputy warden approval.",
-      data: { url: "/student" },
-    });
-
-    const hostelId = student.hostelId;
-    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-    if (hostelId) {
-      const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
-      if (deputyWardenUids.length > 0) {
-        await sendPushToUsers(deputyWardenUids, {
-          title: "Outpass awaiting your approval",
-          body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
-          data: { url: "/warden/dashboard" },
-        });
-      }
+    if (student.tutorId !== user.uid) {
+      throw new Error("You are not the assigned tutor for this student.");
     }
-  } else {
-    await sendPushToUser(outpass.studentId, {
-      title: "Tutor rejected",
-      body: "Your tutor rejected your outpass request. It has been closed.",
-      data: { url: "/student" },
+
+    if (!user.signatureUrl) {
+      throw new Error("Please set up your signature first.");
+    }
+
+    const target = decision === "approved" ? "TUTOR_APPROVED" : "TUTOR_REJECTED";
+    assertTransition(outpass.status, target);
+
+    const now = new Date().toISOString();
+    const approvalRecord: ApprovalRecord = {
+      by: user.uid,
+      at: now,
+      decision,
+      signatureUrl: user.signatureUrl,
+    };
+
+    let finalStatus = target;
+    if (decision === "rejected") {
+      assertTransition("TUTOR_REJECTED", "CLOSED_REJECTED");
+      finalStatus = "CLOSED_REJECTED";
+    }
+
+    await adminDb.collection("outpasses").doc(outpassId).update({
+      status: finalStatus,
+      tutorApproval: approvalRecord,
+      updatedAt: now,
+      ...(remarks ? { tutorRemarks: remarks } : {}),
     });
+
+    if (decision === "approved") {
+      await sendPushToUser(outpass.studentId, {
+        title: "Tutor approved",
+        body: "Your tutor approved your outpass. Awaiting deputy warden approval.",
+        data: { url: "/student" },
+      });
+
+      const hostelId = student.hostelId;
+      const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+      if (hostelId) {
+        const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
+        if (deputyWardenUids.length > 0) {
+          await sendPushToUsers(deputyWardenUids, {
+            title: "Outpass awaiting your approval",
+            body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
+            data: { url: "/warden/dashboard" },
+          });
+        }
+      }
+    } else {
+      await sendPushToUser(outpass.studentId, {
+        title: "Tutor rejected",
+        body: "Your tutor rejected your outpass request. It has been closed.",
+        data: { url: "/student" },
+      });
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
   }
 }
 
@@ -237,61 +274,67 @@ export async function approveAsTutor(
 export async function approveAsDeputyWarden(
   outpassId: string,
   remarks?: string
-): Promise<void> {
+): Promise<ActionResult> {
   const user = await requireRole(["deputy_warden"]);
-  const outpass = await getOutpassOrThrow(outpassId);
-  const student = await getStudentProfile(outpass.studentId);
+  try {
+    const outpass = await getOutpassOrThrow(outpassId);
+    const student = await getStudentProfile(outpass.studentId);
 
-  const hostelId = student.hostelId;
-  const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-  if (!hostelId) {
-    throw new Error("Student has no assigned hostel; cannot route this outpass.");
-  }
+    const hostelId = student.hostelId;
+    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+    if (!hostelId) {
+      throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    }
 
-  const responsible = await isWardenResponsibleFor(
-    user.uid,
-    hostelId,
-    year,
-    "deputy_warden"
-  );
-  if (!responsible) {
-    throw new Error("You are not assigned to this student's hostel/year.");
-  }
+    const responsible = await isWardenResponsibleFor(
+      user.uid,
+      hostelId,
+      year,
+      "deputy_warden"
+    );
+    if (!responsible) {
+      throw new Error("You are not assigned to this student's hostel/year.");
+    }
 
-  if (!user.signatureUrl) {
-    throw new Error("Please set up your signature first");
-  }
+    if (!user.signatureUrl) {
+      throw new Error("Please set up your signature first.");
+    }
 
-  assertTransition(outpass.status, "DEPUTY_WARDEN_APPROVED");
+    assertTransition(outpass.status, "DEPUTY_WARDEN_APPROVED");
 
-  const now = new Date().toISOString();
-  const approvalRecord: ApprovalRecord = {
-    by: user.uid,
-    at: now,
-    decision: "approved",
-    signatureUrl: user.signatureUrl,
-  };
+    const now = new Date().toISOString();
+    const approvalRecord: ApprovalRecord = {
+      by: user.uid,
+      at: now,
+      decision: "approved",
+      signatureUrl: user.signatureUrl,
+    };
 
-  await adminDb.collection("outpasses").doc(outpassId).update({
-    status: "DEPUTY_WARDEN_APPROVED",
-    deputyWardenApproval: approvalRecord,
-    updatedAt: now,
-    ...(remarks ? { deputyWardenRemarks: remarks } : {}),
-  });
-
-  await sendPushToUser(outpass.studentId, {
-    title: "Deputy warden approved",
-    body: "Your outpass was approved by the deputy warden. Awaiting chief warden approval.",
-    data: { url: "/student" },
-  });
-
-  const chiefWardenUids = await getWardenUidsFor(hostelId, year, "chief_warden");
-  if (chiefWardenUids.length > 0) {
-    await sendPushToUsers(chiefWardenUids, {
-      title: "Outpass awaiting your approval",
-      body: `${outpass.studentSnapshot.name}'s outpass is awaiting chief warden approval.`,
-      data: { url: "/warden/dashboard" },
+    await adminDb.collection("outpasses").doc(outpassId).update({
+      status: "DEPUTY_WARDEN_APPROVED",
+      deputyWardenApproval: approvalRecord,
+      updatedAt: now,
+      ...(remarks ? { deputyWardenRemarks: remarks } : {}),
     });
+
+    await sendPushToUser(outpass.studentId, {
+      title: "Deputy warden approved",
+      body: "Your outpass was approved by the deputy warden. Awaiting chief warden approval.",
+      data: { url: "/student" },
+    });
+
+    const chiefWardenUids = await getWardenUidsFor(hostelId, year, "chief_warden");
+    if (chiefWardenUids.length > 0) {
+      await sendPushToUsers(chiefWardenUids, {
+        title: "Outpass awaiting your approval",
+        body: `${outpass.studentSnapshot.name}'s outpass is awaiting chief warden approval.`,
+        data: { url: "/warden/dashboard" },
+      });
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
   }
 }
 
@@ -304,52 +347,58 @@ export async function approveAsDeputyWarden(
 export async function approveAsChiefWarden(
   outpassId: string,
   remarks?: string
-): Promise<void> {
+): Promise<ActionResult> {
   const user = await requireRole(["chief_warden"]);
-  const outpass = await getOutpassOrThrow(outpassId);
-  const student = await getStudentProfile(outpass.studentId);
+  try {
+    const outpass = await getOutpassOrThrow(outpassId);
+    const student = await getStudentProfile(outpass.studentId);
 
-  const hostelId = student.hostelId;
-  const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-  if (!hostelId) {
-    throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    const hostelId = student.hostelId;
+    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+    if (!hostelId) {
+      throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    }
+
+    const responsible = await isWardenResponsibleFor(
+      user.uid,
+      hostelId,
+      year,
+      "chief_warden"
+    );
+    if (!responsible) {
+      throw new Error("You are not assigned to this student's hostel/year.");
+    }
+
+    if (!user.signatureUrl) {
+      throw new Error("Please set up your signature first.");
+    }
+
+    assertTransition(outpass.status, "CHIEF_WARDEN_APPROVED");
+    assertTransition("CHIEF_WARDEN_APPROVED", "PASS_ISSUED");
+
+    const now = new Date().toISOString();
+    const approvalRecord: ApprovalRecord = {
+      by: user.uid,
+      at: now,
+      decision: "approved",
+      signatureUrl: user.signatureUrl,
+    };
+
+    await adminDb.collection("outpasses").doc(outpassId).update({
+      status: "PASS_ISSUED",
+      chiefWardenApproval: approvalRecord,
+      updatedAt: now,
+      ...(remarks ? { chiefWardenRemarks: remarks } : {}),
+    });
+
+    await sendPushToUser(outpass.studentId, {
+      title: "Outpass approved!",
+      body: "Your outpass is approved! Download your pass.",
+      data: { url: "/student" },
+    });
+
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
   }
-
-  const responsible = await isWardenResponsibleFor(
-    user.uid,
-    hostelId,
-    year,
-    "chief_warden"
-  );
-  if (!responsible) {
-    throw new Error("You are not assigned to this student's hostel/year.");
-  }
-
-  if (!user.signatureUrl) {
-    throw new Error("Please set up your signature first");
-  }
-
-  assertTransition(outpass.status, "CHIEF_WARDEN_APPROVED");
-  assertTransition("CHIEF_WARDEN_APPROVED", "PASS_ISSUED");
-
-  const now = new Date().toISOString();
-  const approvalRecord: ApprovalRecord = {
-    by: user.uid,
-    at: now,
-    decision: "approved",
-    signatureUrl: user.signatureUrl,
-  };
-
-  await adminDb.collection("outpasses").doc(outpassId).update({
-    status: "PASS_ISSUED",
-    chiefWardenApproval: approvalRecord,
-    updatedAt: now,
-    ...(remarks ? { chiefWardenRemarks: remarks } : {}),
-  });
-
-  await sendPushToUser(outpass.studentId, {
-    title: "Outpass approved!",
-    body: "Your outpass is approved! Download your pass.",
-    data: { url: "/student" },
-  });
 }

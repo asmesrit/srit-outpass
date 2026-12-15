@@ -17,11 +17,11 @@ export function SlotForm({ outpassId }: { outpassId: string }) {
     }
     const iso = new Date(value).toISOString();
     startTransition(async () => {
-      try {
-        await allotSlot(outpassId, iso);
+      const result = await allotSlot(outpassId, iso);
+      if (result.ok) {
         setDone(true);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong.");
+      } else {
+        setError(result.error);
       }
     });
   }

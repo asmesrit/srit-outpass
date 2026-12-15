@@ -65,17 +65,26 @@ async function findOutpassByCode(
   return { id: doc.id, data: { id: doc.id, ...doc.data() } as Outpass };
 }
 
+export type RecordGateScanResult =
+  | { ok: true; studentName: string; message: string }
+  | { ok: false; error: string };
+
 /**
  * Records a gate exit or entry scan for an outpass, identified by either its
  * raw Firestore doc id or its human-facing passCode (security staff will
- * always type the passCode printed on the paper/PDF copy).
+ * always type the passCode printed on the paper/PDF copy). Returns a result
+ * object instead of throwing — Next.js redacts thrown Server Action error
+ * messages in production, which would otherwise turn something as routine
+ * as "wrong pass code" into an opaque crash instead of the gate desk's
+ * inline error banner. `requireRole()` stays outside the try/catch so its
+ * redirect-to-/login is never swallowed.
  */
 export async function recordGateScan(
   passCodeOrId: string,
   direction: GateDirection
-): Promise<{ studentName: string; message: string }> {
+): Promise<RecordGateScanResult> {
   const user = await requireRole(["security"]);
-
+  try {
   const trimmed = passCodeOrId.trim();
   if (!trimmed) {
     throw new Error("Please enter a pass code");
@@ -146,9 +155,16 @@ export async function recordGateScan(
   }
 
   return {
+    ok: true,
     studentName: outpass.studentSnapshot.name,
     message: direction === "exit" ? "Exit recorded" : "Return recorded",
   };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+    };
+  }
 }
 
 function assertTransitionSafe(from: OutpassStatus, to: OutpassStatus): boolean {

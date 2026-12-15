@@ -26,21 +26,17 @@ export function GateScanForm() {
     }
 
     startTransition(async () => {
-      try {
-        const res = await recordGateScan(value, direction);
+      const res = await recordGateScan(value, direction);
+      if (res.ok) {
         setResult({
           kind: "success",
           text: `${res.message}: ${res.studentName}`,
         });
-      } catch (err) {
-        setResult({
-          kind: "error",
-          text: err instanceof Error ? err.message : "Something went wrong.",
-        });
-      } finally {
-        setCode("");
-        inputRef.current?.focus();
+      } else {
+        setResult({ kind: "error", text: res.error });
       }
+      setCode("");
+      inputRef.current?.focus();
     });
   };
 

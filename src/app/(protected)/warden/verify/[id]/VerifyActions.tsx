@@ -11,11 +11,11 @@ export function VerifyActions({ outpassId }: { outpassId: string }) {
   function act(decision: "approved" | "declined") {
     setError(null);
     startTransition(async () => {
-      try {
-        await markVerified(outpassId, decision);
+      const result = await markVerified(outpassId, decision);
+      if (result.ok) {
         setDone(decision);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Something went wrong.");
+      } else {
+        setError(result.error);
       }
     });
   }

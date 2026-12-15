@@ -48,22 +48,20 @@ export function NewOutpassForm() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
-    try {
-      // datetime-local inputs produce a local time string with no timezone
-      // offset (e.g. "2026-12-14T18:30"); convert to a real ISO instant
-      // before sending it to the server action.
-      const { id } = await createOutpass({
-        reason: values.reason,
-        leavingDateTime: new Date(values.leavingDateTime).toISOString(),
-        enteringDateTimeExpected: new Date(
-          values.enteringDateTimeExpected
-        ).toISOString(),
-      });
-      router.push(`/student/pass/${id}`);
-    } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to submit request."
-      );
+    // datetime-local inputs produce a local time string with no timezone
+    // offset (e.g. "2026-12-14T18:30"); convert to a real ISO instant
+    // before sending it to the server action.
+    const result = await createOutpass({
+      reason: values.reason,
+      leavingDateTime: new Date(values.leavingDateTime).toISOString(),
+      enteringDateTimeExpected: new Date(
+        values.enteringDateTimeExpected
+      ).toISOString(),
+    });
+    if (result.ok) {
+      router.push(`/student/pass/${result.id}`);
+    } else {
+      setSubmitError(result.error);
     }
   };
 
