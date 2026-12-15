@@ -74,7 +74,7 @@ export function UserMenu({ user }: { user: UserProfile }) {
         </span>
         <span className="hidden sm:flex flex-col items-start leading-tight">
           <span className="font-medium text-white">{user.name}</span>
-          <span className="text-xs text-primary-light">{ROLE_LABELS[user.role]}</span>
+          <span className="text-xs text-white/70">{ROLE_LABELS[user.role]}</span>
         </span>
       </button>
 

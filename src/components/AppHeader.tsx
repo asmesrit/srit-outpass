@@ -54,7 +54,7 @@ export function AppHeader({ user }: { user: UserProfile }) {
             </span>
             <span className="hidden flex-col leading-none sm:flex">
               <span className="font-semibold text-white">SRIT Outpass</span>
-              <span className="text-[11px] font-medium uppercase tracking-wide text-primary-light">
+              <span className="text-[11px] font-medium uppercase tracking-wide text-white/70">
                 Hostel Gate Pass System
               </span>
             </span>
