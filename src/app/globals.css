@@ -25,9 +25,9 @@
 @theme inline {
   --color-background: var(--color-surface);
   --color-foreground: var(--color-text-primary);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-roboto);
   --font-mono: var(--font-geist-mono);
-  --font-body: var(--font-source-sans);
+  --font-body: var(--font-roboto);
 
   /* Re-expose design tokens through @theme so Tailwind generates the
      color utilities (e.g. bg-primary, text-accent-dark,
@@ -66,5 +66,5 @@ body {
 }
 
 .font-body {
-  font-family: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
 }

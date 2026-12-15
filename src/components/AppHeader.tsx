@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { UserProfile, UserRole } from "@/lib/types";
 import { UserMenu } from "@/components/UserMenu";
@@ -41,8 +42,15 @@ export function AppHeader({ user }: { user: UserProfile }) {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-8">
           <Link href={homeHref} className="flex items-center gap-2.5 shrink-0">
-            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-white text-base font-bold text-primary">
-              S
+            <span className="flex h-10 w-10 items-center justify-center rounded-md bg-white p-1">
+              <Image
+                src="/logos/srit.png"
+                alt="SRIT"
+                width={36}
+                height={36}
+                className="h-full w-full object-contain"
+                priority
+              />
             </span>
             <span className="hidden flex-col leading-none sm:flex">
               <span className="font-semibold text-white">SRIT Outpass</span>

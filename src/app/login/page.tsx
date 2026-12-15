@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +10,7 @@ import {
   signInWithGoogle,
   signInWithIdentifier,
 } from "@/lib/firebase/auth-helpers";
+import { Footer } from "@/components/Footer";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,7 +51,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-1 items-center justify-center bg-surface px-4 py-12 font-sans">
+    <div className="flex min-h-screen flex-col bg-surface font-sans">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
+        <Image
+          src="/logos/srit.png"
+          alt="SRIT"
+          width={64}
+          height={86}
+          className="mb-6 h-16 w-auto"
+          priority
+        />
       <div className="w-full max-w-md rounded-xl border border-surface-border bg-surface-card p-8 shadow-sm">
         <h1 className="text-2xl font-semibold text-text-primary">
           Sign in to Outpass
@@ -133,6 +144,8 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
+      </div>
+      <Footer />
     </div>
   );
 }

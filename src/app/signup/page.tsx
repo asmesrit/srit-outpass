@@ -1,12 +1,14 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { establishSession, registerWithRegisterNumber } from "@/lib/firebase/auth-helpers";
+import { Footer } from "@/components/Footer";
 
 const signupSchema = z.object({
   registerNumber: z.string().trim().min(1, "Register number is required"),
@@ -57,7 +59,16 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-1 items-center justify-center bg-surface px-4 py-12 font-sans">
+    <div className="flex min-h-screen flex-col bg-surface font-sans">
+      <div className="flex flex-1 flex-col items-center justify-center px-4 py-12">
+        <Image
+          src="/logos/srit.png"
+          alt="SRIT"
+          width={64}
+          height={86}
+          className="mb-6 h-16 w-auto"
+          priority
+        />
       <div className="w-full max-w-lg rounded-xl border border-surface-border bg-surface-card p-8 shadow-sm">
         <h1 className="text-2xl font-semibold text-text-primary">
           Student Sign Up
@@ -153,6 +164,8 @@ export default function SignupPage() {
           </Link>
         </p>
       </div>
+      </div>
+      <Footer />
     </div>
   );
 }
