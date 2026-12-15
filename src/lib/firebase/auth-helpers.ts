@@ -2,12 +2,11 @@
 
 import {
   GoogleAuthProvider,
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
-import type { AcademicYear, UserRole } from "@/lib/types";
+import type { UserRole } from "@/lib/types";
 
 // Client-side authentication helpers. All of these run in the browser and
 // manipulate the Firebase client Auth SDK directly. None of them are
@@ -15,45 +14,29 @@ import type { AcademicYear, UserRole } from "@/lib/types";
 // successful call with `establishSession()` so the `session` httpOnly cookie
 // (read by `src/lib/auth/session.ts` on the server) gets set.
 
-/** Converts a student register number into the synthetic email used for
- * Firebase Auth's email/password provider (students don't have real email
- * accounts registered with Firebase). */
-function registerNumberToEmail(registerNumber: string): string {
-  return `${registerNumber.toLowerCase()}@outpass.asmesrit.com`;
-}
-
-/** Signs in with a Google account via popup. Works with any Google account —
- * intentionally not restricted to a Workspace domain, since SRIT may not
- * have Google Workspace set up for all roles. Does NOT establish a server
- * session by itself; call `establishSession()` immediately after. */
-export async function signInWithGoogle(): Promise<void> {
+/** Signs in with a Google account via popup. Pass `hostedDomain` to nudge
+ * Google's account chooser toward a specific Google Workspace domain (used
+ * by the student onboarding flow, which requires the official college
+ * email) — this is a UX hint only, never a security boundary; the real
+ * domain check happens server-side in `startStudentOnboarding`. Does NOT
+ * establish a server session by itself; call `establishSession()`
+ * immediately after. */
+export async function signInWithGoogle(hostedDomain?: string): Promise<void> {
   const provider = new GoogleAuthProvider();
+  if (hostedDomain) {
+    provider.setCustomParameters({ hd: hostedDomain });
+  }
   await signInWithPopup(auth, provider);
-}
-
-/** Signs in a student using their register number + password. Maps the
- * register number to the synthetic email Firebase Auth user was created
- * with. Does NOT establish a server session by itself; call
- * `establishSession()` immediately after. */
-export async function signInWithRegisterNumber(
-  registerNumber: string,
-  password: string
-): Promise<void> {
-  await signInWithEmailAndPassword(
-    auth,
-    registerNumberToEmail(registerNumber),
-    password
-  );
 }
 
 /**
  * Signs in with any supported login identifier — register number, phone
  * number, username, or real email — + password. Resolves the identifier to
  * the account's actual Firebase Auth email via the `resolveLoginEmail`
- * server action first (students sign in with a synthetic email under the
- * hood; staff use their real one), then signs in with that email. Does NOT
- * establish a server session by itself; call `establishSession()`
- * immediately after.
+ * server action first (students who've set a password sign in with their
+ * real college email under the hood; staff use their real one too), then
+ * signs in with that email. Does NOT establish a server session by itself;
+ * call `establishSession()` immediately after.
  */
 export async function signInWithIdentifier(
   identifier: string,
@@ -65,53 +48,6 @@ export async function signInWithIdentifier(
     throw new Error(result.error);
   }
   await signInWithEmailAndPassword(auth, result.email, password);
-}
-
-export interface RegisterWithRegisterNumberParams {
-  registerNumber: string;
-  password: string;
-  name: string;
-  phone: string;
-  className: string;
-  year: AcademicYear;
-  hostelId: string;
-  roomNo: string;
-  floor: string;
-  parentPhone: string;
-}
-
-/** Creates a new Firebase Auth user for a student via the synthetic email
- * pattern, then hands the uid + submitted profile fields to the
- * `createStudentProfile` server action so the `users/{uid}` Firestore doc and
- * the `role` custom claim get created server-side. The client never sets its
- * own role/claims. Does NOT establish a server session by itself; call
- * `establishSession()` immediately after. */
-export async function registerWithRegisterNumber(
-  params: RegisterWithRegisterNumberParams
-): Promise<void> {
-  const { registerNumber, password, ...profileFields } = params;
-
-  const credential = await createUserWithEmailAndPassword(
-    auth,
-    registerNumberToEmail(registerNumber),
-    password
-  );
-
-  // Imported dynamically to keep this client bundle free of server-action
-  // wiring concerns until it's actually needed.
-  const { createStudentProfile } = await import(
-    "@/lib/outpass/createStudentProfile"
-  );
-
-  const result = await createStudentProfile({
-    uid: credential.user.uid,
-    registerNumber,
-    ...profileFields,
-  });
-
-  if (!result.ok) {
-    throw new Error(result.error);
-  }
 }
 
 /** Role -> post-login landing page, shared by `establishSession()` and the
@@ -127,16 +63,17 @@ export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
 
 /**
  * Takes the currently signed-in Firebase Auth user's ID token and POSTs it
- * to `/api/auth/session` to establish the server session cookie, then
- * redirects to that role's home page. Must be called right after a
- * successful `signInWithGoogle()`, `signInWithRegisterNumber()`, or
- * `registerWithRegisterNumber()` call.
+ * to `/api/auth/session` to establish the server session cookie. Must be
+ * called right after a successful `signInWithGoogle()` or
+ * `signInWithIdentifier()` call.
  *
- * Returns the role for callers that want to redirect somewhere other than
- * the default home route (e.g. new signups go to `/account/signature`
- * first).
+ * Returns the user's role, or `null` if they're authenticated with Firebase
+ * but have no `users/{uid}` profile yet (a brand-new student who just
+ * signed in with Google for the first time) — callers should send a `null`
+ * result to `/signup` to complete onboarding rather than treating it as a
+ * login failure.
  */
-export async function establishSession(): Promise<UserRole> {
+export async function establishSession(): Promise<UserRole | null> {
   const user = auth.currentUser;
   if (!user) {
     throw new Error("No signed-in Firebase user to establish a session for.");
@@ -154,6 +91,6 @@ export async function establishSession(): Promise<UserRole> {
     throw new Error("Failed to establish server session.");
   }
 
-  const { role } = (await response.json()) as { role: UserRole };
+  const { role } = (await response.json()) as { role: UserRole | null };
   return role;
 }

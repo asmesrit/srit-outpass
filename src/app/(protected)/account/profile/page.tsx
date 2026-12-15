@@ -4,6 +4,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { InstallAppSection } from "@/components/InstallAppSection";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
+import { SetPasswordForm } from "./SetPasswordForm";
 
 const ROLE_LABELS: Record<string, string> = {
   student: "Student",
@@ -86,6 +87,15 @@ export default async function ProfilePage() {
         </h2>
         <div className="mt-3">
           <UsernameForm currentUsername={user.username} />
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Password Sign-In
+        </h2>
+        <div className="mt-3">
+          <SetPasswordForm />
         </div>
       </section>
 

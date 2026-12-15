@@ -59,6 +59,32 @@ export const getCurrentUser = cache(async (): Promise<UserProfile | null> => {
 });
 
 /**
+ * For the /signup/profile onboarding-completion page only. Verifies the
+ * session cookie set right after a first-time Google sign-in and returns
+ * the authenticated `{uid, email}` — WITHOUT requiring a `users/{uid}`
+ * Firestore profile to already exist, since the whole point of this page is
+ * to create that profile. Returns `null` if there's no valid session, OR if
+ * a profile already exists (this page isn't for them anymore; they should
+ * already be redirected to their dashboard instead).
+ */
+export async function getPendingOnboardingUser(): Promise<{ uid: string; email: string } | null> {
+  try {
+    const cookieStore = await cookies();
+    const sessionCookie = cookieStore.get("session")?.value;
+    if (!sessionCookie) return null;
+
+    const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+
+    const snapshot = await adminDb.collection("users").doc(decoded.uid).get();
+    if (snapshot.exists) return null;
+
+    return { uid: decoded.uid, email: decoded.email ?? "" };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Guard for protected Server Component pages. Call it at the very top of
  * the page/layout:
  *

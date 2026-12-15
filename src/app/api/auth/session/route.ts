@@ -14,9 +14,15 @@ const SESSION_COOKIE_NAME = "session";
  * Body: { idToken: string }
  *
  * Verifies the Firebase ID token for the just-signed-in client, mints a
- * long-lived session cookie, and sets it as an httpOnly cookie. Returns the
- * user's `role` (read from `users/{uid}` in Firestore) so the client knows
- * where to redirect.
+ * long-lived session cookie, and sets it as an httpOnly cookie regardless of
+ * whether a `users/{uid}` Firestore profile exists yet — a brand-new student
+ * who just signed in with Google for the first time has a valid Firebase
+ * Auth identity but no profile until they complete onboarding
+ * (see src/lib/auth/studentOnboarding.ts), and the onboarding/profile-setup
+ * pages need a working session cookie to know who they are. Returns `role:
+ * null` in that case instead of erroring — the client is expected to send
+ * such a user to /signup to complete onboarding rather than treating this
+ * as a login failure.
  */
 export async function POST(request: NextRequest) {
   let idToken: string | undefined;
@@ -43,20 +49,7 @@ export async function POST(request: NextRequest) {
       .doc(decoded.uid)
       .get();
 
-    if (!userSnapshot.exists) {
-      return NextResponse.json(
-        { error: "No user profile found for this account." },
-        { status: 404 }
-      );
-    }
-
-    const role = userSnapshot.data()?.role as UserRole | undefined;
-    if (!role) {
-      return NextResponse.json(
-        { error: "User profile is missing a role." },
-        { status: 500 }
-      );
-    }
+    const role = (userSnapshot.data()?.role as UserRole | undefined) ?? null;
 
     const response = NextResponse.json({ role });
     response.cookies.set(SESSION_COOKIE_NAME, sessionCookie, {
