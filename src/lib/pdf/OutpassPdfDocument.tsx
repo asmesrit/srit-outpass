@@ -9,7 +9,7 @@ import type { ApprovalRecord, Outpass } from "@/lib/types";
 // Warden). Rendered server-side via `renderToStream` in
 // `src/app/api/pdf/[outpassId]/route.ts`.
 
-const BRAND = "#1a3a52";
+const BRAND = "#0f5c42";
 
 const styles = StyleSheet.create({
   page: {

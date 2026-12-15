@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { InstallAppSection } from "@/components/InstallAppSection";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
 
@@ -85,6 +86,18 @@ export default async function ProfilePage() {
         </h2>
         <div className="mt-3">
           <UsernameForm currentUsername={user.username} />
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Install App
+        </h2>
+        <p className="mt-1 text-xs text-text-secondary">
+          Add SRIT Outpass to your home screen for quick, app-like access.
+        </p>
+        <div className="mt-3">
+          <InstallAppSection />
         </div>
       </section>
     </div>

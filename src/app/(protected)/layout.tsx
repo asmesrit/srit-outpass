@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { AppHeader } from "@/components/AppHeader";
 import { Footer } from "@/components/Footer";
+import { InstallBanner } from "@/components/InstallBanner";
 
 // Shared shell for every signed-in route (student/tutor/warden/security/admin/
 // account). Provides the persistent header (nav + user menu + logout) in one
@@ -21,6 +22,7 @@ export default async function ProtectedLayout({
   return (
     <div className="flex min-h-full flex-col bg-surface">
       <AppHeader user={user} />
+      <InstallBanner />
       <main className="flex-1">{children}</main>
       <Footer />
     </div>
