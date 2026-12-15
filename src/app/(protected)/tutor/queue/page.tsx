@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
+import { EmptyState } from "@/components/EmptyState";
 import type { Outpass, UserProfile } from "@/lib/types";
 import { TutorQueueCard } from "./TutorQueueCard";
 
@@ -18,37 +19,54 @@ export default async function TutorQueuePage() {
 
   const candidates = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
 
+  // One batched read for every candidate's student doc instead of N
+  // separate round trips — matters a lot once the function and the
+  // database aren't in the same region.
   const myOutpasses: Outpass[] = [];
-  await Promise.all(
-    candidates.map(async (outpass) => {
-      const studentSnap = await adminDb.collection("users").doc(outpass.studentId).get();
+  if (candidates.length > 0) {
+    const studentRefs = candidates.map((o) => adminDb.collection("users").doc(o.studentId));
+    const studentSnaps = await adminDb.getAll(...studentRefs);
+    studentSnaps.forEach((studentSnap, i) => {
       const studentData = studentSnap.data() as UserProfile | undefined;
       if (studentData?.tutorId === user.uid) {
-        myOutpasses.push(outpass);
+        myOutpasses.push(candidates[i]!);
       }
-    })
-  );
+    });
+  }
 
   myOutpasses.sort((a, b) => a.leavingDateTime.localeCompare(b.leavingDateTime));
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
-      <p className="mt-1 text-sm text-text-secondary">
-        Outpass requests whose parent verification is complete and are now
-        awaiting your approval.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            Outpass requests whose parent verification is complete and are now
+            awaiting your approval.
+          </p>
+        </div>
+        {myOutpasses.length > 0 && (
+          <span className="shrink-0 rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent-dark">
+            {myOutpasses.length} pending
+          </span>
+        )}
+      </div>
 
       {myOutpasses.length === 0 ? (
-        <p className="mt-8 rounded-lg border border-surface-border bg-surface-card p-6 text-sm text-text-secondary">
-          No pending requests right now.
-        </p>
+        <div className="mt-8">
+          <EmptyState
+            icon="check"
+            title="You're all caught up"
+            description="No outpass requests are waiting on your approval right now."
+          />
+        </div>
       ) : (
         <ul className="mt-6 space-y-4">
           {myOutpasses.map((outpass) => (
             <li
               key={outpass.id}
-              className="rounded-lg border border-surface-border bg-surface-card p-5"
+              className="rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm"
             >
               <div className="flex items-start justify-between gap-4">
                 <div>

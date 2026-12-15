@@ -48,7 +48,7 @@ export function CreateStaffForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="grid grid-cols-1 gap-4 rounded-lg border border-surface-border bg-surface-card p-4 sm:grid-cols-2"
+      className="grid grid-cols-1 gap-4 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:grid-cols-2"
     >
       <div>
         <label className="block text-sm font-medium text-text-primary">Name</label>

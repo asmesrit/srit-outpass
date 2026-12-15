@@ -68,7 +68,7 @@ export default async function WardenApprovePage({
         <StatusBadge status={outpass.status} />
       </div>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Student
         </h2>
@@ -110,7 +110,7 @@ export default async function WardenApprovePage({
         </dl>
       </section>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Approval Chain
         </h2>
@@ -121,7 +121,7 @@ export default async function WardenApprovePage({
         </div>
       </section>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Your Signature
         </h2>

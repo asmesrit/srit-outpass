@@ -67,14 +67,14 @@ export function UserMenu({ user }: { user: UserProfile }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex items-center gap-2 rounded-full border border-surface-border bg-surface-card py-1 pl-1 pr-3 text-sm hover:bg-surface transition-colors"
+        className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 py-1 pl-1 pr-3 text-sm transition-colors hover:bg-white/15"
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
+        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">
           {initialsFor(user.name)}
         </span>
         <span className="hidden sm:flex flex-col items-start leading-tight">
-          <span className="font-medium text-text-primary">{user.name}</span>
-          <span className="text-xs text-text-secondary">{ROLE_LABELS[user.role]}</span>
+          <span className="font-medium text-white">{user.name}</span>
+          <span className="text-xs text-primary-light">{ROLE_LABELS[user.role]}</span>
         </span>
       </button>
 

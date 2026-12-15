@@ -107,29 +107,27 @@ export async function getOutpassesForWarden(
   );
 
   // Recover each candidate's hostelId via its student profile (not present
-  // on studentSnapshot) and filter against this warden's combos.
+  // on studentSnapshot) and filter against this warden's combos. One
+  // batched read for every candidate instead of N separate round trips —
+  // matters a lot once the function and the database aren't in the same
+  // region.
+  const studentRefs = candidates.map((o) => adminDb.collection("users").doc(o.studentId));
+  const studentSnaps = await adminDb.getAll(...studentRefs);
+
   const results: Outpass[] = [];
-  await Promise.all(
-    candidates.map(async (outpass) => {
-      const studentSnap = await adminDb
-        .collection("users")
-        .doc(outpass.studentId)
-        .get();
-      const studentData = studentSnap.data() as UserProfile | undefined;
-      const hostelId = studentData?.hostelId;
-      const year = (studentData?.year ??
-        outpass.studentSnapshot.year) as AcademicYear;
+  studentSnaps.forEach((studentSnap, i) => {
+    const outpass = candidates[i]!;
+    const studentData = studentSnap.data() as UserProfile | undefined;
+    const hostelId = studentData?.hostelId;
+    const year = (studentData?.year ?? outpass.studentSnapshot.year) as AcademicYear;
 
-      if (!hostelId) return;
+    if (!hostelId) return;
 
-      const matches = combos.some(
-        (combo) =>
-          combo.hostelId === hostelId &&
-          (combo.year === year || combo.year === "all")
-      );
-      if (matches) results.push(outpass);
-    })
-  );
+    const matches = combos.some(
+      (combo) => combo.hostelId === hostelId && (combo.year === year || combo.year === "all")
+    );
+    if (matches) results.push(outpass);
+  });
 
   return results;
 }

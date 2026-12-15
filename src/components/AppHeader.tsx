@@ -36,15 +36,19 @@ export function AppHeader({ user }: { user: UserProfile }) {
   const homeHref = navItems[0]?.href ?? "/login";
 
   return (
-    <header className="sticky top-0 z-10 border-b border-surface-border bg-surface-card/95 backdrop-blur supports-[backdrop-filter]:bg-surface-card/80">
+    <header className="sticky top-0 z-10 bg-primary shadow-[0_1px_0_0_rgba(255,255,255,0.08)]">
+      <div className="h-1 w-full bg-linear-to-r from-accent via-accent-light to-accent" />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-8">
-          <Link href={homeHref} className="flex items-center gap-2 shrink-0">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-sm font-bold text-white">
+          <Link href={homeHref} className="flex items-center gap-2.5 shrink-0">
+            <span className="flex h-9 w-9 items-center justify-center rounded-md bg-white text-base font-bold text-primary">
               S
             </span>
-            <span className="hidden font-semibold text-text-primary sm:inline">
-              SRIT Outpass
+            <span className="hidden flex-col leading-none sm:flex">
+              <span className="font-semibold text-white">SRIT Outpass</span>
+              <span className="text-[11px] font-medium uppercase tracking-wide text-primary-light">
+                Hostel Gate Pass System
+              </span>
             </span>
           </Link>
           <nav className="hidden items-center gap-1 md:flex">
@@ -52,7 +56,7 @@ export function AppHeader({ user }: { user: UserProfile }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="rounded-md px-3 py-2 text-sm font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"
+                className="rounded-md px-3 py-2 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
               >
                 {item.label}
               </Link>

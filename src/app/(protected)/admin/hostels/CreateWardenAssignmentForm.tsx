@@ -52,7 +52,7 @@ export function CreateWardenAssignmentForm({
 
   if (wardens.length === 0 || hostels.length === 0) {
     return (
-      <p className="rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary">
+      <p className="rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary shadow-sm">
         {hostels.length === 0
           ? "Add a hostel before creating warden assignments."
           : "No deputy_warden / chief_warden accounts exist yet — create one on the Accounts page first."}
@@ -63,7 +63,7 @@ export function CreateWardenAssignmentForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="grid grid-cols-1 gap-3 rounded-lg border border-surface-border bg-surface-card p-4 sm:grid-cols-4 sm:items-end"
+      className="grid grid-cols-1 gap-3 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:grid-cols-4 sm:items-end"
     >
       <div>
         <label className="block text-sm font-medium text-text-primary">Warden</label>

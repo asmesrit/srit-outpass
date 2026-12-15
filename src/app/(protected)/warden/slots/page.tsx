@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth/session";
 import { getOutpassesForWarden } from "@/lib/warden/routing";
+import { EmptyState } from "@/components/EmptyState";
 import { SlotForm } from "./SlotForm";
 
 export default async function WardenSlotsPage() {
@@ -16,15 +17,15 @@ export default async function WardenSlotsPage() {
       </p>
 
       {outpasses.length === 0 ? (
-        <p className="mt-8 rounded-lg border border-surface-border bg-surface-card p-6 text-sm text-text-secondary">
-          No requests awaiting a slot right now.
-        </p>
+        <div className="mt-8">
+          <EmptyState icon="check" title="No requests awaiting a slot right now" />
+        </div>
       ) : (
         <ul className="mt-6 space-y-4">
           {outpasses.map((outpass) => (
             <li
               key={outpass.id}
-              className="rounded-lg border border-surface-border bg-surface-card p-5"
+              className="rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm"
             >
               <p className="text-sm font-semibold text-text-primary">
                 {outpass.studentSnapshot.name}{" "}

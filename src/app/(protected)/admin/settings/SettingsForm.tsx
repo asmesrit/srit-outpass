@@ -41,7 +41,7 @@ export function SettingsForm({ initial }: { initial: AppSettings }) {
   return (
     <form
       onSubmit={onSubmit}
-      className="space-y-5 rounded-lg border border-surface-border bg-surface-card p-5"
+      className="space-y-5 rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm"
     >
       <div>
         <label className="block text-sm font-medium text-text-primary">Current Phase</label>

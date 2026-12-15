@@ -186,7 +186,7 @@ export default async function OutpassDetailPage({
         <StatusBadge status={outpass.status} />
       </div>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Details
         </h2>
@@ -225,7 +225,7 @@ export default async function OutpassDetailPage({
         </dl>
       </section>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Progress
         </h2>

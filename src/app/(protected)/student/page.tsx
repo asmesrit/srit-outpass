@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { StatusBadge } from "@/components/StatusBadge";
+import { EmptyState } from "@/components/EmptyState";
 import type { Outpass } from "@/lib/types";
 
 export default async function StudentDashboardPage() {
@@ -34,7 +35,7 @@ export default async function StudentDashboardPage() {
       </p>
 
       {activePass ? (
-        <section className="mt-6 rounded-lg border border-accent/30 bg-accent/5 p-6">
+        <section className="mt-6 rounded-lg border border-accent/30 bg-accent/5 p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
               Current Outpass
@@ -64,17 +65,20 @@ export default async function StudentDashboardPage() {
           </Link>
         </section>
       ) : (
-        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 text-center">
-          <p className="text-sm text-text-secondary">
-            You don't have an active outpass request right now.
-          </p>
-          <Link
-            href="/student/new"
-            className="mt-4 inline-block rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark"
-          >
-            Create New Request
-          </Link>
-        </section>
+        <div className="mt-6">
+          <EmptyState
+            title="No active outpass request"
+            description="When you need to step out, start a new request here."
+            action={
+              <Link
+                href="/student/new"
+                className="mt-1 inline-block rounded-md bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark"
+              >
+                Create New Request
+              </Link>
+            }
+          />
+        </div>
       )}
 
       <section className="mt-8">
@@ -87,14 +91,16 @@ export default async function StudentDashboardPage() {
           </Link>
         </div>
         {pastPasses.length === 0 ? (
-          <p className="mt-3 text-sm text-text-secondary">No past requests yet.</p>
+          <div className="mt-3">
+            <EmptyState title="No past requests yet" />
+          </div>
         ) : (
           <ul className="mt-3 flex flex-col gap-2">
             {pastPasses.map((o) => (
               <li key={o.id}>
                 <Link
                   href={`/student/pass/${o.id}`}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3 hover:bg-surface"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3 shadow-sm hover:bg-surface"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-text-primary">{o.reason}</p>

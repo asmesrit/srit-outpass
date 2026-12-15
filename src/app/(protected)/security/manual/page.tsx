@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
+import { EmptyState } from "@/components/EmptyState";
 import type { Outpass } from "@/lib/types";
 import { GateScanForm } from "./GateScanForm";
 
@@ -46,13 +47,15 @@ export default async function SecurityManualGatePage() {
         </h2>
 
         {recent.length === 0 ? (
-          <p className="mt-3 text-sm text-text-secondary">No gate activity yet.</p>
+          <div className="mt-3">
+            <EmptyState icon="clock" title="No gate activity yet" />
+          </div>
         ) : (
           <ul className="mt-3 space-y-2">
             {recent.map((outpass) => (
               <li
                 key={outpass.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3"
+                className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3 shadow-sm"
               >
                 <div>
                   <p className="text-sm font-semibold text-text-primary">

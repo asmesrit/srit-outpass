@@ -23,7 +23,7 @@ export default async function WardenVerifyPage({
         Call the parent now, then record the outcome below.
       </p>
 
-      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 text-center">
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 text-center shadow-sm">
         <p className="text-xs uppercase tracking-wide text-text-secondary">Student</p>
         <p className="mt-1 text-2xl font-bold text-text-primary">
           {outpass.studentSnapshot.name}

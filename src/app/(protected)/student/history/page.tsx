@@ -52,7 +52,7 @@ export default async function OutpassHistoryPage() {
             <li key={outpass.id}>
               <Link
                 href={`/student/pass/${outpass.id}`}
-                className="block rounded-lg border border-surface-border bg-surface-card p-4 transition hover:border-primary/40"
+                className="block rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm transition hover:border-primary/40"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm font-semibold text-text-primary">

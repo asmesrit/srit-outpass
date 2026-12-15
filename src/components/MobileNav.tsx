@@ -33,7 +33,7 @@ export function MobileNav({ navItems, user }: { navItems: NavItem[]; user: UserP
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open menu"
-        className="flex h-9 w-9 items-center justify-center rounded-md border border-surface-border text-text-primary"
+        className="flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/10 text-white"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
           <path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

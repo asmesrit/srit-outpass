@@ -30,7 +30,7 @@ export function CreateHostelForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="flex flex-col gap-3 rounded-lg border border-surface-border bg-surface-card p-4 sm:flex-row sm:items-end"
+      className="flex flex-col gap-3 rounded-lg border border-surface-border bg-surface-card p-4 shadow-sm sm:flex-row sm:items-end"
     >
       <div className="flex-1">
         <label className="block text-sm font-medium text-text-primary">Hostel Name</label>
