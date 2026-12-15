@@ -25,15 +25,23 @@ function isIOS(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) && !("MSStream" in window);
 }
 
-export const INSTALLED_STORAGE_KEY = "srit-outpass-installed";
-
 export function useInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+  // "installed" is deliberately re-derived live on every page load from
+  // matchMedia, never persisted to localStorage — there's no browser event
+  // for uninstallation, so a persisted "yes, installed" flag would keep
+  // reporting installed forever even after the user actually uninstalled
+  // it. `justInstalled` only covers the current tab's session, to give
+  // instant feedback right after a successful install before the browser
+  // would otherwise reflect display-mode: standalone (which only applies
+  // once launched from the home screen icon, not in the tab where Install
+  // was clicked).
+  const [standalone, setStandalone] = useState(false);
+  const [justInstalled, setJustInstalled] = useState(false);
   const [ios, setIos] = useState(false);
 
   useEffect(() => {
-    setInstalled(isStandalone() || localStorage.getItem(INSTALLED_STORAGE_KEY) === "1");
+    setStandalone(isStandalone());
     setIos(isIOS());
 
     function handleBeforeInstallPrompt(e: Event) {
@@ -41,8 +49,7 @@ export function useInstallPrompt() {
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     }
     function handleAppInstalled() {
-      localStorage.setItem(INSTALLED_STORAGE_KEY, "1");
-      setInstalled(true);
+      setJustInstalled(true);
       setDeferredPrompt(null);
     }
 
@@ -59,16 +66,18 @@ export function useInstallPrompt() {
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === "accepted") {
-      localStorage.setItem(INSTALLED_STORAGE_KEY, "1");
-      setInstalled(true);
+      setJustInstalled(true);
     }
     setDeferredPrompt(null);
     return outcome;
   }
 
   return {
-    /** True once we know the app is already installed/running standalone, or the user has installed it before on this device. */
-    installed,
+    /** True if this page is currently running standalone (launched from an
+     * install), or was just installed in this same tab/session. Always
+     * re-checked live — never trust a stale "installed" flag, since
+     * there's no way to detect uninstallation after the fact. */
+    installed: standalone || justInstalled,
     /** True on iOS, where there's no native prompt — show "Add to Home Screen" instructions instead. */
     ios,
     /** True once Chrome/Edge/Android has actually offered us an install prompt to trigger. */
