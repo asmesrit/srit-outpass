@@ -1,9 +1,6 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-
   /* SRIT Hostel Outpass System design tokens */
   --color-primary: #1a3a52;
   --color-primary-dark: #122838;
@@ -26,8 +23,8 @@
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--color-surface);
+  --color-foreground: var(--color-text-primary);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
   --font-body: var(--font-source-sans);
@@ -55,16 +52,17 @@
   --color-text-secondary: var(--color-text-secondary);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+/* This app is a deliberately light-themed internal tool (matching
+   sritcbe.ac.in's branding), not designed with a dark variant — so it
+   renders the same regardless of the visitor's system color scheme,
+   instead of silently mixing light-theme components over a dark body
+   background (the cause of the "black space" bug: body had no explicit
+   background of its own before this, so prefers-color-scheme: dark made it
+   black while every component still rendered its hardcoded light colors
+   on top). */
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
 }
 
 .font-body {
