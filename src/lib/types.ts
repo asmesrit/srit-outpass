@@ -31,6 +31,11 @@ export interface UserProfile {
   // doc, see src/lib/auth/username.ts). Lets them sign in with a memorable
   // handle instead of their register number/email/phone.
   username?: string;
+  // Optional alternate login identifier — a personal email (lowercase,
+  // unique — enforced via a personalEmails/{email} reservation doc, see
+  // src/lib/auth/personalEmail.ts). Useful for students whose college email
+  // isn't issued yet, or who just prefer it.
+  personalEmail?: string;
 
   // Optional student fields
   registerNumber?: string;
@@ -39,7 +44,6 @@ export interface UserProfile {
   hostelId?: string;
   roomNo?: string;
   floor?: string;
-  tutorId?: string;
   parentPhone?: string;
   fcmTokens?: string[];
 
@@ -60,6 +64,17 @@ export interface WardenAssignment {
   year: AcademicYear | "all";
   wardenUid: string;
   level: "deputy_warden" | "chief_warden";
+}
+
+// Which tutor is responsible for a (className, year) combo — see
+// src/lib/tutor/routing.ts. Ordinarily exactly one tutor per class, per the
+// college's rule, but modeled as many-to-one like WardenAssignment for
+// consistency and to tolerate a brief overlap while reassigning.
+export interface TutorAssignment {
+  id: string;
+  tutorUid: string;
+  className: string;
+  year: AcademicYear;
 }
 
 export type OutpassStatus =
@@ -137,6 +152,13 @@ export interface Outpass {
   // call, set by allotSlot() in src/lib/outpass/wardenActions.ts. Added
   // additively so it doesn't disturb any existing Outpass reads/writes.
   verificationSlotDateTime?: string;
+  // Optional: set by cancelOutpass() in src/lib/outpass/studentActions.ts.
+  // `cancellationReason` is required once the chief warden has already
+  // signed off (see REASON_REQUIRED_STATUSES) — the student owes an
+  // explanation at that point, not just before. Added additively.
+  cancellationReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
   verification: OutpassVerification;
   tutorApproval: ApprovalRecord | null;
   deputyWardenApproval: ApprovalRecord | null;
@@ -168,6 +190,9 @@ export interface StaffInvite {
   name?: string;
   phone?: string;
   hostelIds?: string[];
+  // If `roles` includes "tutor": which (className, year) combos to assign
+  // them to once provisioned — see src/lib/tutor/routing.ts.
+  tutorClasses?: { className: string; year: AcademicYear }[];
   createdAt: string; // ISO timestamp
   createdBy: string; // admin uid
 }

@@ -26,11 +26,23 @@ export async function resolveLoginEmail(
     return { ok: false, error: "Enter your register number, email, phone, or username." };
   }
 
-  // Looks like an email already (covers staff signing in with their real
-  // institutional email, or anyone typing their full synthetic email) — use
-  // it directly, no Firestore lookup needed.
+  // Looks like an email already — could be their real institutional/
+  // synthetic sign-in email (use directly), or a personal email they
+  // registered as an alternate identifier (resolves to the real sign-in
+  // email instead). Check the personal-email registry first; whichever
+  // email ends up getting used, Firebase Auth will reject it anyway if
+  // it's not the account's actual credential.
   if (identifier.includes("@")) {
-    return { ok: true, email: identifier.toLowerCase() };
+    const lower = identifier.toLowerCase();
+    const byPersonalEmail = await adminDb.collection("personalEmails").doc(lower).get();
+    if (byPersonalEmail.exists) {
+      const uid = byPersonalEmail.data()!.uid as string;
+      const userSnap = await adminDb.collection("users").doc(uid).get();
+      if (userSnap.exists) {
+        return { ok: true, email: userSnap.data()!.email as string };
+      }
+    }
+    return { ok: true, email: lower };
   }
 
   const usersRef = adminDb.collection("users");

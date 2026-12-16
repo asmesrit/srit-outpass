@@ -5,6 +5,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { sendPushToUser, sendPushToUsers } from "@/lib/notifications";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
+import { getTutorUidsForClass, isTutorResponsibleFor } from "@/lib/tutor/routing";
 import type {
   AcademicYear,
   ApprovalRecord,
@@ -52,10 +53,10 @@ async function getOutpassOrThrow(outpassId: string): Promise<Outpass> {
 }
 
 /**
- * Looks up the student's current `hostelId`/`year`/`tutorId` from their
+ * Looks up the student's current `hostelId`/`year`/`className` from their
  * `users/{uid}` profile. `studentSnapshot` on the outpass only stores
  * `hostelName` (not `hostelId`), so this extra read is required for any
- * warden-routing check or notification fan-out.
+ * warden/tutor-routing check or notification fan-out.
  */
 async function getStudentProfile(studentId: string): Promise<UserProfile> {
   const snap = await adminDb.collection("users").doc(studentId).get();
@@ -73,7 +74,7 @@ export async function allotSlot(
   outpassId: string,
   slotDateTime: string
 ): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden", "chief_warden"]);
+  const user = await requireRole(["deputy_warden", "chief_warden", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
 
@@ -87,6 +88,7 @@ export async function allotSlot(
     }
 
     const responsible =
+      user.roles.includes("admin") ||
       (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
       (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
     if (!responsible) {
@@ -123,7 +125,7 @@ export async function markVerified(
   outpassId: string,
   decision: "approved" | "declined"
 ): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden", "chief_warden"]);
+  const user = await requireRole(["deputy_warden", "chief_warden", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
 
@@ -148,6 +150,7 @@ export async function markVerified(
     }
 
     const responsible =
+      user.roles.includes("admin") ||
       (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
       (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
     if (!responsible) {
@@ -198,8 +201,10 @@ export async function markVerified(
           body: "Your parent verification is complete. Awaiting tutor approval.",
           data: { url: "/student" },
         });
-        if (student.tutorId) {
-          await sendPushToUser(student.tutorId, {
+        const className = student.className ?? outpass.studentSnapshot.className;
+        const tutorUids = await getTutorUidsForClass(className, year);
+        if (tutorUids.length > 0) {
+          await sendPushToUsers(tutorUids, {
             title: "Outpass awaiting your approval",
             body: `${outpass.studentSnapshot.name}'s outpass is awaiting tutor approval.`,
             data: { url: "/tutor/queue" },
@@ -230,8 +235,9 @@ const TUTOR_ACTIONABLE_STATUSES: OutpassStatus[] = [
 ];
 
 /**
- * Tutor's approval/rejection step. Only the student's assigned tutor
- * (`users/{studentId}.tutorId`) may act, verified server-side here.
+ * Tutor's approval/rejection step. Only the tutor assigned to this
+ * student's (className, year) — via the `tutorAssignments` collection,
+ * see src/lib/tutor/routing.ts — may act, verified server-side here.
  *
  * Tutor approval and parent verification (the warden's telephonic check)
  * are independent tracks — the tutor can sign before or after the parent
@@ -244,12 +250,15 @@ export async function approveAsTutor(
   decision: "approved" | "rejected",
   remarks?: string
 ): Promise<ActionResult> {
-  const user = await requireRole(["tutor"]);
+  const user = await requireRole(["tutor", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
     const student = await getStudentProfile(outpass.studentId);
 
-    if (student.tutorId !== user.uid) {
+    const className = student.className ?? outpass.studentSnapshot.className;
+    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
+    const isAdmin = user.roles.includes("admin");
+    if (!isAdmin && !(await isTutorResponsibleFor(user.uid, className, year))) {
       throw new Error("You are not the assigned tutor for this student.");
     }
 
@@ -341,7 +350,7 @@ export async function approveAsDeputyWarden(
   outpassId: string,
   remarks?: string
 ): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden"]);
+  const user = await requireRole(["deputy_warden", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
     const student = await getStudentProfile(outpass.studentId);
@@ -352,12 +361,9 @@ export async function approveAsDeputyWarden(
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
 
-    const responsible = await isWardenResponsibleFor(
-      user.uid,
-      hostelId,
-      year,
-      "deputy_warden"
-    );
+    const responsible =
+      user.roles.includes("admin") ||
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
     if (!responsible) {
       throw new Error("You are not assigned to this student's hostel/year.");
     }
@@ -414,7 +420,7 @@ export async function approveAsChiefWarden(
   outpassId: string,
   remarks?: string
 ): Promise<ActionResult> {
-  const user = await requireRole(["chief_warden"]);
+  const user = await requireRole(["chief_warden", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
     const student = await getStudentProfile(outpass.studentId);
@@ -425,12 +431,9 @@ export async function approveAsChiefWarden(
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
 
-    const responsible = await isWardenResponsibleFor(
-      user.uid,
-      hostelId,
-      year,
-      "chief_warden"
-    );
+    const responsible =
+      user.roles.includes("admin") ||
+      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
     if (!responsible) {
       throw new Error("You are not assigned to this student's hostel/year.");
     }

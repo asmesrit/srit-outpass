@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { EmptyState } from "@/components/EmptyState";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type { Outpass } from "@/lib/types";
@@ -25,6 +26,7 @@ export default async function PrintShopQueuePage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
+      <AutoRefresh />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Print Queue</h1>

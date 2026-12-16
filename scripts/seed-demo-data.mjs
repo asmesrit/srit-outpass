@@ -61,6 +61,11 @@ async function assign(db, hostelId, wardenUid, year, level) {
   await db.collection("wardenAssignments").doc(id).set({ hostelId, year, wardenUid, level }, { merge: true });
 }
 
+async function assignTutor(db, tutorUid, className, year) {
+  const id = `${className}_${year}_${tutorUid}`.replace(/\s+/g, "-");
+  await db.collection("tutorAssignments").doc(id).set({ tutorUid, className, year }, { merge: true });
+}
+
 async function main() {
   const app = initAdmin();
   const auth = getAuth(app);
@@ -162,6 +167,12 @@ async function main() {
   // own warden approval of the same request).
   await assign(db, hostelId, tutorWarden.uid, "3", "deputy_warden");
 
+  // Tutor-class routing (see src/lib/tutor/routing.ts) — which class each
+  // tutor is assigned to, replacing the old (never actually set)
+  // `student.tutorId` field as the source of truth.
+  await assignTutor(db, tutor.uid, "III CSE A", "1");
+  await assignTutor(db, tutorWarden.uid, "III IT A", "3");
+
   const studentRegisterNumber = "727723CS001";
   const studentEmail = `${studentRegisterNumber.toLowerCase()}@outpass.asmesrit.com`;
   const student = await ensureUser(auth, studentEmail, "Demo Student");
@@ -175,7 +186,6 @@ async function main() {
     hostelId,
     roomNo: "G-12",
     floor: "Ground",
-    tutorId: tutor.uid,
     parentPhone: "9000000099", // fake number — Phase 1 verification is a manual tap, nothing is actually dialed
   });
 

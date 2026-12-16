@@ -1,5 +1,6 @@
 import { requireRole } from "@/lib/auth/session";
 import { getInsightsSummary } from "@/lib/admin/actions";
+import { AutoRefresh } from "@/components/AutoRefresh";
 
 const STAGE_LABELS: Record<string, string> = {
   PENDING_SLOT: "Needs slot allotment",
@@ -29,6 +30,7 @@ export default async function AdminInsightsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
+      <AutoRefresh intervalMs={20000} />
       <h1 className="text-2xl font-semibold text-text-primary">Insights</h1>
       <p className="mt-1 text-sm text-text-secondary">
         An overview of outpass activity across the hostels.

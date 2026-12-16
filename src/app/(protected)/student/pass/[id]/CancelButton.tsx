@@ -4,16 +4,27 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cancelOutpass } from "@/lib/outpass/studentActions";
 
-export function CancelButton({ outpassId }: { outpassId: string }) {
+export function CancelButton({
+  outpassId,
+  requireReason,
+}: {
+  outpassId: string;
+  requireReason: boolean;
+}) {
   const router = useRouter();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState("");
 
   const handleCancel = async () => {
     setError(null);
+    if (requireReason && !reason.trim()) {
+      setError("Please let us know why you're cancelling.");
+      return;
+    }
     setIsPending(true);
-    const result = await cancelOutpass(outpassId);
+    const result = await cancelOutpass(outpassId, reason.trim() || undefined);
     if (result.ok) {
       router.refresh();
     } else {
@@ -43,6 +54,21 @@ export function CancelButton({ outpassId }: { outpassId: string }) {
       <p className="text-sm text-text-primary">
         Are you sure you want to cancel this outpass request?
       </p>
+      {requireReason && (
+        <div className="mt-2">
+          <label htmlFor="cancellationReason" className="mb-1 block text-xs font-medium text-text-primary">
+            This pass is already fully approved — please tell us why you&apos;re not going
+          </label>
+          <textarea
+            id="cancellationReason"
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Plans changed, no longer need to leave"
+            className="w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-primary"
+          />
+        </div>
+      )}
       <div className="mt-2 flex gap-2">
         <button
           type="button"

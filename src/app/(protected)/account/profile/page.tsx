@@ -5,6 +5,7 @@ import { InstallAppSection } from "@/components/InstallAppSection";
 import { formatRoles } from "@/lib/roles";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
+import { PersonalEmailForm } from "./PersonalEmailForm";
 import { SetPasswordForm } from "./SetPasswordForm";
 
 export default async function ProfilePage() {
@@ -80,6 +81,15 @@ export default async function ProfilePage() {
         </h2>
         <div className="mt-3">
           <UsernameForm currentUsername={user.username} />
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Personal Email
+        </h2>
+        <div className="mt-3">
+          <PersonalEmailForm currentEmail={user.personalEmail} />
         </div>
       </section>
 

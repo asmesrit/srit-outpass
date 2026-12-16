@@ -6,7 +6,9 @@ import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
-import { canTransition } from "@/lib/outpass/stateMachine";
+import { AutoRefresh } from "@/components/AutoRefresh";
+import { canTransition, isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
 import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
@@ -157,15 +159,23 @@ export default async function OutpassDetailPage({
 
   const steps = buildSteps(outpass);
   const canCancel = canTransition(outpass.status, "CANCELLED");
+  const requireCancelReason = REASON_REQUIRED_STATUSES.includes(outpass.status);
   const showPdfLink = PASS_ISSUED_OR_LATER.includes(outpass.status);
   const canRequestPrint =
     (outpass.status === "PASS_ISSUED" || outpass.status === "OUT") && !outpass.printRequest;
-  const qrDataUrl = showPdfLink
+  // The QR just encodes the passCode, which exists from the moment the
+  // request is submitted — show it the whole time the outpass is active
+  // (not just once issued), so staff can scan it to jump straight to
+  // whatever action is next (see /staff/scan), not only security at the
+  // gate once it's already PASS_ISSUED.
+  const showQr = !isTerminalStatus(outpass.status);
+  const qrDataUrl = showQr
     ? await QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 })
     : null;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
+      <AutoRefresh />
       <Link
         href="/student/history"
         className="text-sm text-text-secondary hover:text-text-primary"
@@ -261,7 +271,9 @@ export default async function OutpassDetailPage({
             Your Pass QR
           </h2>
           <p className="mt-1 text-xs text-text-secondary">
-            Show this to security at the gate — or they can type the code below.
+            {showPdfLink
+              ? "Show this to security at the gate — or they can type the code below."
+              : "Your tutor or warden can scan this to jump straight to this request."}
           </p>
           <Image
             src={qrDataUrl}
@@ -287,7 +299,9 @@ export default async function OutpassDetailPage({
           </a>
         )}
         {canRequestPrint && <RequestPrintButton outpassId={outpass.id} />}
-        {canCancel && <CancelButton outpassId={outpass.id} />}
+        {canCancel && (
+          <CancelButton outpassId={outpass.id} requireReason={requireCancelReason} />
+        )}
       </div>
 
       {outpass.printRequest && (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { getOutpassesForWarden } from "@/lib/warden/routing";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import type { Outpass, OutpassStatus } from "@/lib/types";
 
 interface StatusGroup {
@@ -70,6 +71,7 @@ export default async function WardenDashboardPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
+      <AutoRefresh />
       <h1 className="text-2xl font-semibold text-text-primary">
         {user.roles.includes("chief_warden") && user.roles.includes("deputy_warden")
           ? "Warden"

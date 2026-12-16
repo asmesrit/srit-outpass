@@ -8,6 +8,8 @@ import { sendPushToUsers } from "@/lib/notifications";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
+import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
+import { getTutorUidsForClass } from "@/lib/tutor/routing";
 import type {
   AcademicYear,
   Outpass,
@@ -170,17 +172,20 @@ export async function createOutpass(
   // Tutor approval doesn't wait on slot allotment or parent verification
   // (see stateMachine.ts), so the tutor can act the moment this is
   // submitted — notify them right away rather than only once the parent
-  // track completes.
-  if (user.tutorId) {
-    try {
-      await sendPushToUsers([user.tutorId], {
+  // track completes. Tutor is whoever is assigned to this student's class
+  // (see src/lib/tutor/routing.ts), not a field on the student's own
+  // profile.
+  try {
+    const tutorUids = await getTutorUidsForClass(user.className!, user.year as AcademicYear);
+    if (tutorUids.length > 0) {
+      await sendPushToUsers(tutorUids, {
         title: "New outpass request",
         body: `${user.name} is awaiting your approval`,
         data: { url: "/tutor/queue" },
       });
-    } catch (err) {
-      console.error("createOutpass: failed to notify tutor", err);
     }
+  } catch (err) {
+    console.error("createOutpass: failed to notify tutor", err);
   }
 
   return { ok: true, id: docRef.id };
@@ -193,8 +198,11 @@ export async function createOutpass(
  * Cancels an outpass request belonging to the currently signed-in student.
  * Relies on assertTransition() to reject cancellation of passes that are
  * already in a terminal state — callers should surface that error message.
+ * `reason` is required once the current status is in
+ * REASON_REQUIRED_STATUSES (see above) — validated here, not just in the
+ * UI, since this is a Server Action and must never trust the client alone.
  */
-export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
+export async function cancelOutpass(outpassId: string, reason?: string): Promise<ActionResult> {
   const user = await requireRole(["student"]);
   try {
   const ref = adminDb.collection("outpasses").doc(outpassId);
@@ -213,6 +221,12 @@ export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
   const currentStatus = data.status as OutpassStatus;
   assertTransition(currentStatus, "CANCELLED");
 
+  const trimmedReason = reason?.trim();
+  if (REASON_REQUIRED_STATUSES.includes(currentStatus) && !trimmedReason) {
+    throw new Error("Please let us know why you're cancelling — everyone has already approved this.");
+  }
+
+  const now = new Date().toISOString();
   await ref.update({
     status: "CANCELLED" satisfies OutpassStatus,
     // A pass can be cancelled after it's already been sent to the print
@@ -221,7 +235,8 @@ export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
     // queue, or get marked "printed" (with a false notification to the
     // student) for a pass that no longer exists.
     printRequest: FieldValue.delete(),
-    updatedAt: new Date().toISOString(),
+    ...(trimmedReason ? { cancellationReason: trimmedReason, cancelledAt: now, cancelledBy: user.uid } : {}),
+    updatedAt: now,
   });
   return { ok: true };
   } catch (err) {

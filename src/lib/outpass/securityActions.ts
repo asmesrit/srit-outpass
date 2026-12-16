@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendPushToUser, sendPushToUsers } from "@/lib/notifications";
 import { assertTransition } from "@/lib/outpass/stateMachine";
-import type { GateScan, Outpass, OutpassStatus } from "@/lib/types";
+import { getTutorUidsForClass } from "@/lib/tutor/routing";
+import type { AcademicYear, GateScan, Outpass, OutpassStatus } from "@/lib/types";
 
 type GateDirection = "exit" | "entry";
 
@@ -43,7 +44,7 @@ function friendlyGateError(currentStatus: OutpassStatus, direction: GateDirectio
 }
 
 /** Resolves an outpass by its Firestore doc id, falling back to a passCode lookup. */
-async function findOutpassByCode(
+export async function findOutpassByCode(
   passCodeOrId: string
 ): Promise<{ id: string; data: Outpass }> {
   const byId = await adminDb.collection("outpasses").doc(passCodeOrId).get();
@@ -83,7 +84,7 @@ export async function recordGateScan(
   passCodeOrId: string,
   direction: GateDirection
 ): Promise<RecordGateScanResult> {
-  const user = await requireRole(["security"]);
+  const user = await requireRole(["security", "admin"]);
   try {
   const trimmed = passCodeOrId.trim();
   if (!trimmed) {
@@ -139,14 +140,17 @@ export async function recordGateScan(
         .collection("users")
         .doc(outpass.studentId)
         .get();
-      const tutorId = studentSnap.data()?.tutorId as string | undefined;
-      if (tutorId) {
-        await sendPushToUsers([tutorId], {
+      const studentData = studentSnap.data();
+      const className = studentData?.className as string | undefined;
+      const year = (studentData?.year ?? outpass.studentSnapshot.year) as AcademicYear;
+      const tutorUids = className ? await getTutorUidsForClass(className, year) : [];
+      if (tutorUids.length > 0) {
+        await sendPushToUsers(tutorUids, {
           title: direction === "exit" ? "Student exited" : "Student returned",
           body: `${outpass.studentSnapshot.name} (${outpass.passCode}) ${
             direction === "exit" ? "has left the hostel" : "has returned to the hostel"
           }.`,
-          data: { url: `/tutor/outpass/${id}` },
+          data: { url: `/tutor/queue` },
         });
       }
     }

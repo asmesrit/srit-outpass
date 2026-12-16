@@ -9,6 +9,7 @@ import type {
   Hostel,
   OutpassStatus,
   StaffInvite,
+  TutorAssignment,
   UserRole,
   WardenAssignment,
 } from "@/lib/types";
@@ -49,6 +50,11 @@ const STAFF_ROLES = [
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+const tutorClassSchema = z.object({
+  className: z.string().trim().min(1),
+  year: z.enum(["1", "2", "3", "4"]),
+});
+
 const createStaffAccountSchema = z.object({
   email: z.string().trim().email("Enter a valid email"),
   password: z.string().min(6, "Password must be at least 6 characters"),
@@ -56,6 +62,7 @@ const createStaffAccountSchema = z.object({
   phone: z.string().trim().min(1, "Phone is required"),
   roles: z.array(z.enum(STAFF_ROLES)).min(1, "Select at least one role"),
   hostelIds: z.array(z.string()).optional(),
+  tutorClasses: z.array(tutorClassSchema).optional(),
 });
 
 export type CreateStaffAccountInput = z.infer<typeof createStaffAccountSchema>;
@@ -99,6 +106,18 @@ export async function createStaffAccount(
         hostelIds: parsed.hostelIds ?? [],
         createdAt: new Date().toISOString(),
       });
+
+    if (parsed.roles.includes("tutor") && parsed.tutorClasses?.length) {
+      await Promise.all(
+        parsed.tutorClasses.map((c) =>
+          adminDb.collection("tutorAssignments").add({
+            tutorUid: userRecord.uid,
+            className: c.className,
+            year: c.year,
+          } satisfies Omit<TutorAssignment, "id">)
+        )
+      );
+    }
 
     return { ok: true, uid: userRecord.uid };
   } catch (err) {
@@ -155,6 +174,7 @@ const createStaffInviteSchema = z.object({
   name: z.string().trim().optional(),
   phone: z.string().trim().optional(),
   hostelIds: z.array(z.string()).optional(),
+  tutorClasses: z.array(tutorClassSchema).optional(),
 });
 
 export type CreateStaffInviteInput = z.infer<typeof createStaffInviteSchema>;
@@ -192,6 +212,7 @@ export async function createStaffInvite(
         ...(parsed.name ? { name: parsed.name } : {}),
         ...(parsed.phone ? { phone: parsed.phone } : {}),
         ...(parsed.hostelIds ? { hostelIds: parsed.hostelIds } : {}),
+        ...(parsed.tutorClasses?.length ? { tutorClasses: parsed.tutorClasses } : {}),
         createdAt: new Date().toISOString(),
         createdBy: admin.uid,
       } satisfies StaffInvite);
@@ -284,6 +305,50 @@ export async function deleteWardenAssignment(id: string): Promise<ActionResult> 
   try {
     if (!id) throw new Error("Missing assignment id");
     await adminDb.collection("wardenAssignments").doc(id).delete();
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Tutor-class assignments (see src/lib/tutor/routing.ts)
+// ---------------------------------------------------------------------
+
+const createTutorAssignmentSchema = z.object({
+  tutorUid: z.string().min(1, "Select a tutor"),
+  className: z.string().trim().min(1, "Enter a class"),
+  year: z.enum(["1", "2", "3", "4"]),
+});
+
+export type CreateTutorAssignmentInput = z.infer<typeof createTutorAssignmentSchema>;
+
+/** Creates a `tutorAssignments` document linking a tutor to a class/year. */
+export async function createTutorAssignment(
+  input: CreateTutorAssignmentInput
+): Promise<ActionResult<{ id: string }>> {
+  await requireRole(["admin"]);
+  try {
+    const parsed = createTutorAssignmentSchema.parse(input);
+
+    const docRef = await adminDb.collection("tutorAssignments").add({
+      tutorUid: parsed.tutorUid,
+      className: parsed.className,
+      year: parsed.year as AcademicYear,
+    } satisfies Omit<TutorAssignment, "id">);
+
+    return { ok: true, id: docRef.id };
+  } catch (err) {
+    return toActionResult(err);
+  }
+}
+
+/** Deletes a `tutorAssignments` document. */
+export async function deleteTutorAssignment(id: string): Promise<ActionResult> {
+  await requireRole(["admin"]);
+  try {
+    if (!id) throw new Error("Missing assignment id");
+    await adminDb.collection("tutorAssignments").doc(id).delete();
     return { ok: true };
   } catch (err) {
     return toActionResult(err);

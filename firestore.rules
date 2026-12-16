@@ -75,7 +75,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'phone', 'signatureUrl', 'fcmTokens',
                        'registerNumber', 'className', 'year', 'hostelId',
-                       'roomNo', 'floor', 'tutorId', 'parentPhone', 'username']);
+                       'roomNo', 'floor', 'parentPhone', 'username']);
 
       allow delete: if false;
     }
@@ -93,6 +93,17 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // personalEmails/{email}
+    // Reservation docs enforcing personal-email uniqueness (see
+    // src/lib/auth/personalEmail.ts). Only ever written via a Server Action
+    // using firebase-admin, which bypasses these rules.
+    // ---------------------------------------------------------------------
+    match /personalEmails/{email} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------------------
     // hostels/{id}
     // ---------------------------------------------------------------------
     match /hostels/{id} {
@@ -104,6 +115,14 @@ service cloud.firestore {
     // wardenAssignments/{id}
     // ---------------------------------------------------------------------
     match /wardenAssignments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
+    // tutorAssignments/{id}
+    // ---------------------------------------------------------------------
+    match /tutorAssignments/{id} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
     }

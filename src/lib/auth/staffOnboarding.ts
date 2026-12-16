@@ -62,6 +62,19 @@ export async function provisionStaffFromInvite(
       hostelIds: invite.hostelIds ?? [],
       createdAt: now,
     });
+
+  if (invite.roles.includes("tutor") && invite.tutorClasses?.length) {
+    await Promise.all(
+      invite.tutorClasses.map((c) =>
+        adminDb.collection("tutorAssignments").add({
+          tutorUid: decoded.uid,
+          className: c.className,
+          year: c.year,
+        })
+      )
+    );
+  }
+
   await inviteRef.delete();
 
   return { ok: true, provisioned: true };

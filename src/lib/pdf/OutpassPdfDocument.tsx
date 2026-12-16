@@ -13,30 +13,30 @@ const BRAND = "#0f5c42";
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 24,
-    paddingBottom: 24,
-    paddingHorizontal: 28,
+    paddingTop: 16,
+    paddingBottom: 16,
+    paddingHorizontal: 26,
     fontSize: 9,
     fontFamily: "Helvetica",
     color: "#111111",
   },
   copyBlock: {
-    paddingVertical: 8,
+    paddingVertical: 5,
   },
   divider: {
     borderBottomStyle: "dashed",
     borderBottomWidth: 1,
     borderBottomColor: "#888888",
-    marginVertical: 8,
+    marginVertical: 5,
   },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 6,
+    marginBottom: 4,
   },
   copyLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: 700,
     color: BRAND,
     textTransform: "uppercase",
@@ -48,15 +48,15 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   qrImage: {
-    width: 40,
-    height: 40,
+    width: 34,
+    height: 34,
     marginLeft: "auto",
-    marginBottom: 2,
+    marginBottom: 1,
   },
   orgLine: {
     fontSize: 8,
     color: "#555555",
-    marginBottom: 4,
+    marginBottom: 2,
   },
   fieldGrid: {
     flexDirection: "row",
@@ -64,12 +64,12 @@ const styles = StyleSheet.create({
   },
   field: {
     width: "50%",
-    marginBottom: 4,
+    marginBottom: 3,
     paddingRight: 6,
   },
   fieldFull: {
     width: "100%",
-    marginBottom: 4,
+    marginBottom: 3,
   },
   fieldLabel: {
     fontSize: 7.5,
@@ -83,15 +83,15 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   verifiedLine: {
-    marginTop: 4,
-    marginBottom: 6,
+    marginTop: 2,
+    marginBottom: 3,
     fontSize: 8.5,
     color: "#333333",
   },
   signRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 6,
+    marginTop: 4,
   },
   signBox: {
     width: "23.5%",
@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   },
   signImageWrap: {
     width: "100%",
-    height: 32,
+    height: 26,
     borderBottomWidth: 1,
     borderBottomColor: "#999999",
     alignItems: "center",
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
   },
   signImage: {
     maxWidth: "100%",
-    maxHeight: 30,
+    maxHeight: 24,
     objectFit: "contain",
   },
   signPlaceholder: {
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   signCaptionRole: {
-    marginTop: 3,
+    marginTop: 2,
     fontSize: 7.5,
     fontWeight: 700,
     color: "#333333",

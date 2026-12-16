@@ -2,50 +2,55 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
-import type { Outpass, UserProfile } from "@/lib/types";
+import { getClassesForTutor } from "@/lib/tutor/routing";
+import type { Outpass } from "@/lib/types";
 import { TutorQueueCard } from "./TutorQueueCard";
 
-export default async function TutorQueuePage() {
-  const user = await requireRole(["tutor"]);
+export default async function TutorQueuePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ highlight?: string }>;
+}) {
+  const user = await requireRole(["tutor", "admin"]);
+  const { highlight } = await searchParams;
 
   // Tutor approval doesn't wait on parent verification (the two are
   // independent tracks — see stateMachine.ts), so a request shows up here
   // the moment it's submitted, not just once PARENT_VERIFIED. We fetch
   // every outpass still pre-TUTOR_APPROVED and drop any the tutor has
   // already decided on (status may not have moved yet if the parent track
-  // is still pending). Outpasses can't be queried by tutorId directly
-  // (tutorId lives on the student's user doc, not on the outpass), so we
-  // also filter in JS by checking each student's tutorId. Fine at pilot
-  // scale (one class's worth of pending approvals at a time).
+  // is still pending), then filter in JS against which (className, year)
+  // combos this tutor is assigned to (see src/lib/tutor/routing.ts) —
+  // `studentSnapshot` already carries both fields, so no extra per-student
+  // reads are needed here. Fine at pilot scale (one class's worth of
+  // pending approvals at a time). Admin sees every class's queue (acting
+  // as the super-role — see adminActions.ts).
+  const isAdmin = user.roles.includes("admin");
+  const myClasses = isAdmin ? null : new Set(
+    (await getClassesForTutor(user.uid)).map((c) => `${c.className}|${c.year}`)
+  );
+
   const snap = await adminDb
     .collection("outpasses")
     .where("status", "in", ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED"])
     .get();
 
-  const candidates = snap.docs
+  const myOutpasses = snap.docs
     .map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass)
-    .filter((o) => !o.tutorApproval);
-
-  // One batched read for every candidate's student doc instead of N
-  // separate round trips — matters a lot once the function and the
-  // database aren't in the same region.
-  const myOutpasses: Outpass[] = [];
-  if (candidates.length > 0) {
-    const studentRefs = candidates.map((o) => adminDb.collection("users").doc(o.studentId));
-    const studentSnaps = await adminDb.getAll(...studentRefs);
-    studentSnaps.forEach((studentSnap, i) => {
-      const studentData = studentSnap.data() as UserProfile | undefined;
-      if (studentData?.tutorId === user.uid) {
-        myOutpasses.push(candidates[i]!);
-      }
-    });
-  }
+    .filter((o) => !o.tutorApproval)
+    .filter(
+      (o) =>
+        isAdmin ||
+        myClasses!.has(`${o.studentSnapshot.className}|${o.studentSnapshot.year}`)
+    );
 
   myOutpasses.sort((a, b) => a.leavingDateTime.localeCompare(b.leavingDateTime));
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
+      <AutoRefresh />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
@@ -74,7 +79,12 @@ export default async function TutorQueuePage() {
           {myOutpasses.map((outpass) => (
             <li
               key={outpass.id}
-              className="rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm"
+              id={`outpass-${outpass.id}`}
+              className={`rounded-lg border bg-surface-card p-5 shadow-sm ${
+                highlight === outpass.id
+                  ? "border-accent ring-2 ring-accent/40"
+                  : "border-surface-border"
+              }`}
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -115,6 +125,13 @@ export default async function TutorQueuePage() {
             </li>
           ))}
         </ul>
+      )}
+      {highlight && (
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `document.getElementById(${JSON.stringify(`outpass-${highlight}`)})?.scrollIntoView({block:"center"});`,
+          }}
+        />
       )}
     </div>
   );

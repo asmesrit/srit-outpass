@@ -17,14 +17,19 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/student/new", label: "New Request" },
     { href: "/student/history", label: "History" },
   ],
-  tutor: [{ href: "/tutor/queue", label: "Approval Queue" }],
+  tutor: [
+    { href: "/tutor/queue", label: "Approval Queue" },
+    { href: "/staff/scan", label: "Scan QR" },
+  ],
   deputy_warden: [
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
+    { href: "/staff/scan", label: "Scan QR" },
   ],
   chief_warden: [
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
+    { href: "/staff/scan", label: "Scan QR" },
   ],
   security: [
     { href: "/security/scan", label: "Scan QR" },
@@ -33,9 +38,11 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
   print_shop: [{ href: "/print-shop/queue", label: "Print Queue" }],
   admin: [
     { href: "/admin/users", label: "Users" },
+    { href: "/admin/academics", label: "Academics" },
     { href: "/admin/hostels", label: "Hostels" },
     { href: "/admin/settings", label: "Settings" },
     { href: "/admin/insights", label: "Insights" },
+    { href: "/admin/passes", label: "All Passes" },
   ],
 };
 

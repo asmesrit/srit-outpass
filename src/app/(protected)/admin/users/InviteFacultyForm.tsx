@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createStaffInvite } from "@/lib/admin/actions";
 import type { StaffRole } from "@/lib/admin/actions";
 import { ROLE_LABELS } from "@/lib/roles";
+import type { AcademicYear } from "@/lib/types";
 
 const ROLE_OPTIONS: StaffRole[] = [
   "tutor",
@@ -15,12 +16,16 @@ const ROLE_OPTIONS: StaffRole[] = [
   "admin",
 ];
 
+const YEAR_OPTIONS: AcademicYear[] = ["1", "2", "3", "4"];
+
 export function InviteFacultyForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [roles, setRoles] = useState<StaffRole[]>([]);
+  const [tutorClassName, setTutorClassName] = useState("");
+  const [tutorYear, setTutorYear] = useState<AcademicYear>("1");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -44,6 +49,10 @@ export function InviteFacultyForm() {
         roles,
         name: name || undefined,
         phone: phone || undefined,
+        tutorClasses:
+          roles.includes("tutor") && tutorClassName.trim()
+            ? [{ className: tutorClassName.trim(), year: tutorYear }]
+            : undefined,
       });
       if (result.ok) {
         setSuccess(`Invite created for ${email}. They can now sign in with Google.`);
@@ -51,6 +60,7 @@ export function InviteFacultyForm() {
         setName("");
         setPhone("");
         setRoles([]);
+        setTutorClassName("");
         router.refresh();
       } else {
         setError(result.error);
@@ -116,6 +126,39 @@ export function InviteFacultyForm() {
           ))}
         </div>
       </div>
+
+      {roles.includes("tutor") && (
+        <div className="sm:col-span-2 grid grid-cols-1 gap-4 rounded-md border border-surface-border bg-surface p-3 sm:grid-cols-2">
+          <div>
+            <label className="block text-sm font-medium text-text-primary">
+              Tutor for Class <span className="text-text-secondary">(optional)</span>
+            </label>
+            <input
+              value={tutorClassName}
+              onChange={(e) => setTutorClassName(e.target.value)}
+              placeholder="e.g. III CSE A"
+              className="mt-1 w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-text-primary">Year</label>
+            <select
+              value={tutorYear}
+              onChange={(e) => setTutorYear(e.target.value as AcademicYear)}
+              className="mt-1 w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            >
+              {YEAR_OPTIONS.map((y) => (
+                <option key={y} value={y}>
+                  Year {y}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="sm:col-span-2 text-xs text-text-secondary">
+            Can also be added or changed later on the Academics page.
+          </p>
+        </div>
+      )}
 
       {error && (
         <p className="sm:col-span-2 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">

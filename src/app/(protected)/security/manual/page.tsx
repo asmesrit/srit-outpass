@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { GateScanForm } from "./GateScanForm";
@@ -21,6 +22,7 @@ export default async function SecurityManualGatePage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
+      <AutoRefresh />
       <h1 className="text-2xl font-semibold text-text-primary">Manual Entry</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Type the pass code printed on the student&apos;s copy, then tap Record Exit or
