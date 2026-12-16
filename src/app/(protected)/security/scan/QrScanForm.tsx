@@ -64,20 +64,7 @@ export function QrScanForm() {
       }
     }
 
-    async function handleDecode(decodedText: string) {
-      try {
-        await scannerRef.current?.pause(true);
-      } catch {
-        // Already stopped/paused — ignore.
-      }
-
-      const res = await recordGateScan(decodedText, directionRef.current);
-      setResult(
-        res.ok
-          ? { kind: "success", text: `${res.message}: ${res.studentName}` }
-          : { kind: "error", text: res.error }
-      );
-
+    function scheduleResume() {
       setTimeout(() => {
         setResult(null);
         setProcessing(false);
@@ -88,6 +75,39 @@ export function QrScanForm() {
           // Scanner may have been torn down already — ignore.
         }
       }, RESUME_DELAY_MS);
+    }
+
+    async function handleDecode(decodedText: string) {
+      try {
+        await scannerRef.current?.pause(true);
+      } catch {
+        // Already stopped/paused — ignore.
+      }
+
+      // recordGateScan() itself never throws (it catches everything
+      // internally and returns {ok:false,error}) EXCEPT for its
+      // requireRole() call, which throws a redirect signal if the
+      // session/role became invalid mid-shift. That signal is meant to be
+      // caught by Next's page-transition machinery, which doesn't apply
+      // here (this runs from a camera-library callback, not a React event
+      // or Server Action dispatch) — so without this try/catch, a
+      // mid-shift session expiry would leave the scanner stuck on
+      // "Checking…" forever with no way to recover except a reload.
+      try {
+        const res = await recordGateScan(decodedText, directionRef.current);
+        setResult(
+          res.ok
+            ? { kind: "success", text: `${res.message}: ${res.studentName}` }
+            : { kind: "error", text: res.error }
+        );
+      } catch {
+        setResult({
+          kind: "error",
+          text: "Something went wrong. Please try again, or use Manual Entry.",
+        });
+      } finally {
+        scheduleResume();
+      }
     }
 
     start();
