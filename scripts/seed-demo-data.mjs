@@ -42,14 +42,23 @@ async function ensureUser(auth, email, displayName) {
 
 async function setClaimAndProfile(auth, db, uid, roles, profile) {
   await auth.setCustomUserClaims(uid, { roles });
-  await db.collection("users").doc(uid).set(
+  const ref = db.collection("users").doc(uid);
+  const existing = await ref.get();
+  // Firestore's `merge: true` still REPLACES any field explicitly present
+  // in the payload (only omitted fields are left alone) — so hardcoding
+  // signatureUrl/fcmTokens/createdAt on every call would wipe out a
+  // signature someone actually drew, their registered push tokens, and
+  // their real creation date every time this script is re-run (e.g. to add
+  // a new tutorAssignments doc). Only set those "first-time" defaults when
+  // the doc doesn't exist yet.
+  await ref.set(
     {
       uid,
       roles,
-      signatureUrl: null,
-      fcmTokens: [],
       active: true,
-      createdAt: new Date().toISOString(),
+      ...(existing.exists
+        ? {}
+        : { signatureUrl: null, fcmTokens: [], createdAt: new Date().toISOString() }),
       ...profile,
     },
     { merge: true }
