@@ -78,30 +78,25 @@ async function main() {
   const ruleset = await createRulesetRes.json();
   console.log(`  Created ruleset: ${ruleset.name}`);
 
+  // The Firebase Rules API's release PATCH (partial update via updateMask)
+  // rejects `rulesetName` as an unknown field for reasons that aren't
+  // documented — delete-then-recreate is the reliable path instead.
   const releaseName = `projects/${projectId}/releases/cloud.firestore`;
-  const patchRes = await fetch(
-    `https://firebaserules.googleapis.com/v1/${releaseName}?updateMask=rulesetName`,
-    {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
-    }
-  );
+  await fetch(`https://firebaserules.googleapis.com/v1/${releaseName}`, {
+    method: "DELETE",
+    headers,
+  }).catch(() => {});
 
-  if (patchRes.ok) {
-    console.log(`  Released ${ruleset.name} to cloud.firestore (updated existing release).`);
+  const postRes = await fetch(`https://firebaserules.googleapis.com/v1/projects/${projectId}/releases`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
+  });
+  if (postRes.ok) {
+    console.log(`  Released ${ruleset.name} to cloud.firestore.`);
   } else {
-    const postRes = await fetch(`https://firebaserules.googleapis.com/v1/projects/${projectId}/releases`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
-    });
-    if (postRes.ok) {
-      console.log(`  Released ${ruleset.name} to cloud.firestore (created new release).`);
-    } else {
-      console.error(`  Failed to release rules (${postRes.status}): ${await postRes.text()}`);
-      process.exit(1);
-    }
+    console.error(`  Failed to release rules (${postRes.status}): ${await postRes.text()}`);
+    process.exit(1);
   }
 
   console.log("\nDone.");
