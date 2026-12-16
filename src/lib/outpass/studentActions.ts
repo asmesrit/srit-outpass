@@ -1,11 +1,13 @@
 "use server";
 
 import { z } from "zod";
+import { FieldValue } from "firebase-admin/firestore";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendPushToUsers } from "@/lib/notifications";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
+import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type {
   AcademicYear,
   Outpass,
@@ -213,6 +215,12 @@ export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
 
   await ref.update({
     status: "CANCELLED" satisfies OutpassStatus,
+    // A pass can be cancelled after it's already been sent to the print
+    // shop (PASS_ISSUED/OUT are both cancellable) — clear any pending/
+    // in-flight print request so it doesn't linger in the print shop's
+    // queue, or get marked "printed" (with a false notification to the
+    // student) for a pass that no longer exists.
+    printRequest: FieldValue.delete(),
     updatedAt: new Date().toISOString(),
   });
   return { ok: true };
@@ -220,8 +228,6 @@ export async function cancelOutpass(outpassId: string): Promise<ActionResult> {
     return toActionResult(err);
   }
 }
-
-const PRINTABLE_STATUSES: OutpassStatus[] = ["PASS_ISSUED", "OUT"];
 
 /**
  * Sends an issued pass to the print shop. Notifies every active print_shop

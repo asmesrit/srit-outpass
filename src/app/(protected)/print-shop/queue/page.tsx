@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { EmptyState } from "@/components/EmptyState";
 import { formatDateTime } from "@/lib/formatDate";
+import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type { Outpass } from "@/lib/types";
 import { MarkPrintedButton } from "./MarkPrintedButton";
 
@@ -15,6 +16,11 @@ export default async function PrintShopQueuePage() {
 
   const requests = snap.docs
     .map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass)
+    // Defensive: cancelOutpass() clears printRequest on cancel, so this
+    // should never actually filter anything out, but a pass that somehow
+    // left PASS_ISSUED/OUT without that happening (legacy data, a future
+    // code path) shouldn't show up as something to print.
+    .filter((outpass) => PRINTABLE_STATUSES.includes(outpass.status))
     .sort((a, b) => (a.printRequest?.requestedAt ?? "").localeCompare(b.printRequest?.requestedAt ?? ""));
 
   return (

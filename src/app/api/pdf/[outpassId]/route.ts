@@ -17,6 +17,7 @@ import type { Outpass, OutpassStatus } from "@/lib/types";
 const DOWNLOADABLE_STATUSES: OutpassStatus[] = [
   "PASS_ISSUED",
   "OUT",
+  "OVERDUE",
   "RETURNED",
   "CLOSED_COMPLETED",
 ];

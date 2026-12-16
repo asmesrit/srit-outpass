@@ -193,16 +193,25 @@ service cloud.firestore {
            request.resource.data.gateEntryScan.scannedBy == request.auth.uid)
         ) ||
 
-        // Staff (any approval role) may record parent-verification
-        // outcomes (including jumping straight to TUTOR_APPROVED when the
-        // tutor track is already done) and mark
+        // Staff (any approval role) may allot the verification slot, record
+        // parent-verification outcomes (including jumping straight to
+        // TUTOR_APPROVED when the tutor track is already done), and mark
         // declined/rejected/overdue/completed closures.
         (
           isApprovalStaff() &&
           request.resource.data.status in
-            ["PARENT_VERIFIED", "PARENT_DECLINED", "CLOSED_DECLINED",
-             "TUTOR_APPROVED", "CLOSED_REJECTED", "CLOSED_COMPLETED",
-             "OVERDUE", "CANCELLED"]
+            ["SLOT_ALLOTTED", "PARENT_VERIFIED", "PARENT_DECLINED",
+             "CLOSED_DECLINED", "TUTOR_APPROVED", "CLOSED_REJECTED",
+             "CLOSED_COMPLETED", "OVERDUE", "CANCELLED"]
+        ) ||
+
+        // Owning student sends an already-issued pass to the print shop —
+        // status doesn't change, only `printRequest` (+ updatedAt).
+        (
+          resource.data.studentId == request.auth.uid &&
+          request.resource.data.status == resource.data.status &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['printRequest', 'updatedAt'])
         ) ||
 
         // Print shop only ever touches `printRequest` (+ updatedAt), never

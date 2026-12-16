@@ -3,6 +3,7 @@
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { sendPushToUser } from "@/lib/notifications";
+import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type { Outpass } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -32,6 +33,14 @@ export async function markPrinted(outpassId: string): Promise<ActionResult> {
 
     if (outpass.printRequest?.status !== "requested") {
       throw new Error("This pass isn't awaiting printing.");
+    }
+
+    // Belt-and-suspenders: cancelOutpass() clears printRequest on cancel,
+    // but this also guards against any other way the pass could have left
+    // a printable state (e.g. OVERDUE/RETURNED) between being requested
+    // and the print shop picking it up.
+    if (!PRINTABLE_STATUSES.includes(outpass.status)) {
+      throw new Error("This pass is no longer available to print.");
     }
 
     const now = new Date().toISOString();
