@@ -96,7 +96,10 @@ export async function locateOutpassForStaff(
           message: `Opening ${outpass.studentSnapshot.name}'s parent-verification call.`,
         };
       }
-      if (responsibleDeputy && outpass.status === "TUTOR_APPROVED") {
+      if (
+        responsibleDeputy &&
+        (outpass.status === "PARENT_VERIFIED" || outpass.status === "TUTOR_APPROVED")
+      ) {
         return {
           ok: true,
           redirectUrl: `/warden/approve/${id}`,

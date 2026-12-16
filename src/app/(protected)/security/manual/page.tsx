@@ -5,18 +5,22 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { getTodaysOutpasses } from "@/lib/security/todayRoster";
 import type { Outpass } from "@/lib/types";
 import { GateScanForm } from "./GateScanForm";
 
 export default async function SecurityManualGatePage() {
   await requireRole(["security"]);
 
-  const snap = await adminDb
-    .collection("outpasses")
-    .where("status", "in", ["OUT", "RETURNED"])
-    .orderBy("updatedAt", "desc")
-    .limit(20)
-    .get();
+  const [snap, todaysPasses] = await Promise.all([
+    adminDb
+      .collection("outpasses")
+      .where("status", "in", ["OUT", "RETURNED"])
+      .orderBy("updatedAt", "desc")
+      .limit(20)
+      .get(),
+    getTodaysOutpasses(),
+  ]);
 
   const recent = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
 
@@ -36,6 +40,41 @@ export default async function SecurityManualGatePage() {
       <div className="mt-6">
         <GateScanForm />
       </div>
+
+      <section className="mt-10">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+          Today&apos;s Passes
+        </h2>
+
+        {todaysPasses.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState icon="clock" title="No passes scheduled for today" />
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {todaysPasses.map((outpass) => (
+              <li
+                key={outpass.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3 shadow-sm"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-text-primary">
+                    {outpass.studentSnapshot.name}{" "}
+                    <span className="font-normal text-text-secondary">
+                      ({outpass.passCode})
+                    </span>
+                  </p>
+                  <p className="text-xs text-text-secondary">
+                    Out: {formatDateTime(outpass.leavingDateTime)} · Expected back:{" "}
+                    {formatDateTime(outpass.enteringDateTimeExpected)}
+                  </p>
+                </div>
+                <StatusBadge status={outpass.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="mt-10">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">

@@ -10,6 +10,7 @@ import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
+import { findUnresolvedLateReturn, isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import type {
   AcademicYear,
   Outpass,
@@ -74,6 +75,13 @@ export async function createOutpass(
   try {
     if (!user.signatureUrl) {
       throw new Error("Please set up your signature before submitting a request.");
+    }
+
+    const unresolvedLate = await findUnresolvedLateReturn(user.uid);
+    if (unresolvedLate) {
+      throw new Error(
+        `You returned late on pass ${unresolvedLate.passCode} without explaining why. Please add a reason on that pass before requesting a new one.`
+      );
     }
 
     const parsed = createOutpassSchema.parse(input);
@@ -239,6 +247,47 @@ export async function cancelOutpass(outpassId: string, reason?: string): Promise
     updatedAt: now,
   });
   return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
+}
+
+/**
+ * Explains a late return, clearing the block that otherwise prevents the
+ * student from creating a new outpass (see isUnresolvedLateReturn /
+ * createOutpass above).
+ */
+export async function submitLateReturnReason(
+  outpassId: string,
+  reason: string
+): Promise<ActionResult> {
+  const user = await requireRole(["student"]);
+  try {
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      throw new Error("Please explain why you returned late.");
+    }
+
+    const ref = adminDb.collection("outpasses").doc(outpassId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      throw new Error("Outpass not found.");
+    }
+
+    const outpass = { id: snap.id, ...snap.data() } as Outpass;
+    if (outpass.studentId !== user.uid) {
+      throw new Error("You are not allowed to update this outpass.");
+    }
+    if (!isUnresolvedLateReturn(outpass)) {
+      throw new Error("This pass doesn't have an unresolved late return.");
+    }
+
+    await ref.update({
+      lateReturnReason: trimmed,
+      lateReturnReasonSubmittedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    return { ok: true };
   } catch (err) {
     return toActionResult(err);
   }

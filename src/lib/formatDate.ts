@@ -39,3 +39,25 @@ export function formatDate(iso: string | null | undefined): string {
     year: "numeric",
   });
 }
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/**
+ * UTC instant bounds for "today" in IST, as ISO strings — i.e. the range
+ * to use in a Firestore query so that a `leavingDateTime` stored as a UTC
+ * ISO string is matched against the calendar day it falls on *in IST*, not
+ * in UTC. IST has a fixed +5:30 offset with no DST, so this is plain
+ * arithmetic: shift "now" into IST wall-clock time, floor it to midnight,
+ * then shift that midnight back to the UTC instant it represents.
+ */
+export function getISTDayRange(now: Date = new Date()): { start: string; end: string } {
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+  const istMidnight = Date.UTC(
+    istNow.getUTCFullYear(),
+    istNow.getUTCMonth(),
+    istNow.getUTCDate()
+  );
+  const start = new Date(istMidnight - IST_OFFSET_MS);
+  const end = new Date(istMidnight + 24 * 60 * 60 * 1000 - IST_OFFSET_MS);
+  return { start: start.toISOString(), end: end.toISOString() };
+}

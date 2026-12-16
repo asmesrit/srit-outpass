@@ -9,10 +9,14 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { canTransition, isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
+import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
+import { extensionRequestDeadline } from "@/lib/outpass/extension";
 import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
 import { RequestPrintButton } from "./RequestPrintButton";
+import { LateReturnReasonForm } from "./LateReturnReasonForm";
+import { RequestExtensionForm } from "./RequestExtensionForm";
 
 type StepState = "done" | "failed" | "pending" | "skipped";
 
@@ -173,6 +177,12 @@ export default async function OutpassDetailPage({
     ? await QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 })
     : null;
 
+  const needsLateReturnReason = isUnresolvedLateReturn(outpass);
+  const canRequestExtension =
+    (outpass.status === "PASS_ISSUED" || outpass.status === "OUT") &&
+    outpass.extensionRequest?.status !== "pending" &&
+    new Date() <= extensionRequestDeadline(outpass);
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <AutoRefresh />
@@ -189,6 +199,8 @@ export default async function OutpassDetailPage({
         </h1>
         <StatusBadge status={outpass.status} />
       </div>
+
+      {needsLateReturnReason && <LateReturnReasonForm outpassId={outpass.id} />}
 
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
@@ -299,10 +311,30 @@ export default async function OutpassDetailPage({
           </a>
         )}
         {canRequestPrint && <RequestPrintButton outpassId={outpass.id} />}
+        {canRequestExtension && <RequestExtensionForm outpassId={outpass.id} />}
         {canCancel && (
           <CancelButton outpassId={outpass.id} requireReason={requireCancelReason} />
         )}
       </div>
+
+      {outpass.extensionRequest && (
+        <p
+          className={clsx(
+            "mt-3 rounded-md px-3 py-2 text-sm font-medium",
+            outpass.extensionRequest.status === "approved"
+              ? "bg-success/10 text-success"
+              : outpass.extensionRequest.status === "declined"
+                ? "bg-danger/10 text-danger"
+                : "bg-accent/10 text-accent-dark"
+          )}
+        >
+          {outpass.extensionRequest.status === "approved"
+            ? `Extension approved — new expected return: ${formatDateTime(outpass.extensionRequest.newEnteringDateTimeExpected)}.`
+            : outpass.extensionRequest.status === "declined"
+              ? "Your extension request was declined."
+              : `Extension requested — asking for ${formatDateTime(outpass.extensionRequest.newEnteringDateTimeExpected)}. Awaiting deputy warden.`}
+        </p>
+      )}
 
       {outpass.printRequest && (
         <p

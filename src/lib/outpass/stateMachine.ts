@@ -4,22 +4,23 @@ import type { OutpassStatus } from "@/lib/types";
 // Server actions MUST call assertTransition() before writing any `status`
 // change to Firestore so illegal jumps are rejected consistently everywhere.
 //
-// Tutor approval and parent verification are two INDEPENDENT tracks that
-// can happen in either order — the tutor doesn't need to wait for the
-// parent-verification call, and the warden doesn't need to wait for the
-// tutor. Only the deputy warden step requires both to be done. This means
-// `status` alone doesn't fully capture progress: a tutor approving early
-// (while `status` is still PENDING_SLOT/SLOT_ALLOTTED) is recorded in the
-// `tutorApproval` field without moving `status` at all, since the OTHER
-// track isn't done yet — see approveAsTutor/markVerified in
-// wardenActions.ts, which each check whether the other track already
-// completed before deciding whether (and to what) `status` should advance.
+// Tutor approval is a pure side-channel signature — it never gates the
+// deputy/chief warden chain. A tutor can approve or reject at any point
+// from submission up to (and even after) the parent-verification call,
+// but the ONLY thing that ever unblocks the deputy warden is the parent
+// being verified; the warden never waits on the tutor (tutors aren't
+// always reachable — holidays, weekends, etc). Tutor rejection is the one
+// exception that still closes the whole request (see approveAsTutor in
+// wardenActions.ts) — rejecting is a real stop, just approving isn't a
+// real "go".
 //
-// Happy path (either order for the tutor/parent pair):
-//   DRAFT -> PENDING_SLOT -> SLOT_ALLOTTED -> {PARENT_VERIFIED or stays
-//   SLOT_ALLOTTED if only the tutor has acted so far} -> TUTOR_APPROVED
-//   (both done) -> DEPUTY_WARDEN_APPROVED -> CHIEF_WARDEN_APPROVED
-//   -> PASS_ISSUED -> OUT -> RETURNED -> CLOSED_COMPLETED
+// Happy path:
+//   DRAFT -> PENDING_SLOT -> SLOT_ALLOTTED -> PARENT_VERIFIED
+//   -> DEPUTY_WARDEN_APPROVED -> CHIEF_WARDEN_APPROVED -> PASS_ISSUED
+//   -> OUT -> RETURNED -> CLOSED_COMPLETED
+// (tutorApproval can be written at any point in PENDING_SLOT/SLOT_ALLOTTED/
+// PARENT_VERIFIED without ever appearing in the above — see
+// TUTOR_ACTIONABLE_STATUSES in wardenActions.ts.)
 //
 // Decline/reject branches terminate into their CLOSED_* state directly, from
 // whichever of PENDING_SLOT/SLOT_ALLOTTED/PARENT_VERIFIED the request was at
@@ -27,23 +28,18 @@ import type { OutpassStatus } from "@/lib/types";
 // CANCELLED is reachable from every non-terminal status.
 // OVERDUE is reachable from PASS_ISSUED and OUT (a late-return flag), and can
 // still resolve forward into RETURNED / CLOSED_COMPLETED, or CANCELLED.
+//
+// TUTOR_APPROVED is kept in the enum/map below ONLY so any outpass that
+// reached it under the old (pre tutor-gate-removal) logic can still be
+// carried forward by a warden — no action sets this status anymore.
 export const ALLOWED_TRANSITIONS: Record<OutpassStatus, OutpassStatus[]> = {
   DRAFT: ["PENDING_SLOT", "CANCELLED"],
   PENDING_SLOT: ["SLOT_ALLOTTED", "CLOSED_REJECTED", "CANCELLED"],
-  SLOT_ALLOTTED: [
-    "PARENT_VERIFIED",
-    "PARENT_DECLINED",
-    "TUTOR_APPROVED",
-    "CLOSED_REJECTED",
-    "CANCELLED",
-  ],
-  PARENT_VERIFIED: ["TUTOR_APPROVED", "CLOSED_REJECTED", "CANCELLED"],
+  SLOT_ALLOTTED: ["PARENT_VERIFIED", "PARENT_DECLINED", "CLOSED_REJECTED", "CANCELLED"],
+  PARENT_VERIFIED: ["DEPUTY_WARDEN_APPROVED", "CLOSED_REJECTED", "CANCELLED"],
   PARENT_DECLINED: ["CLOSED_DECLINED", "CANCELLED"],
   CLOSED_DECLINED: [],
-  // Tutor rejection now writes CLOSED_REJECTED directly (see above) instead
-  // of passing through this waypoint, since rejection can happen from three
-  // different starting statuses depending on where the parent-verification
-  // track is. Kept in the type/map for completeness; no action sets it.
+  // Legacy-only — see the comment above the whole map.
   TUTOR_APPROVED: ["DEPUTY_WARDEN_APPROVED", "CANCELLED"],
   TUTOR_REJECTED: ["CLOSED_REJECTED", "CANCELLED"],
   CLOSED_REJECTED: [],

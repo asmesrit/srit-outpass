@@ -129,17 +129,9 @@ export async function markVerified(
   try {
     const outpass = await getOutpassOrThrow(outpassId);
 
-    const tutorAlreadyApproved = outpass.tutorApproval?.decision === "approved";
-    // Tutor approval and parent verification are independent tracks (see
-    // stateMachine.ts) — if the tutor already approved, this call finishes
-    // both tracks at once and jumps straight to TUTOR_APPROVED instead of
-    // stopping at the PARENT_VERIFIED waypoint.
-    const target =
-      decision === "declined"
-        ? "PARENT_DECLINED"
-        : tutorAlreadyApproved
-          ? "TUTOR_APPROVED"
-          : "PARENT_VERIFIED";
+    // Parent verification is the ONLY thing that unblocks the deputy
+    // warden — tutor approval never gates this (see stateMachine.ts).
+    const target = decision === "declined" ? "PARENT_DECLINED" : "PARENT_VERIFIED";
     assertTransition(outpass.status, target);
 
     const student = await getStudentProfile(outpass.studentId);
@@ -181,26 +173,25 @@ export async function markVerified(
       });
 
     if (decision === "approved") {
-      if (tutorAlreadyApproved) {
-        await sendPushToUser(outpass.studentId, {
-          title: "Parent verified",
-          body: "Your tutor and parent have both approved. Awaiting deputy warden approval.",
-          data: { url: "/student" },
+      // Parent verification alone unblocks the deputy warden now — notify
+      // them right away, regardless of whether the tutor has signed yet.
+      await sendPushToUser(outpass.studentId, {
+        title: "Parent verified",
+        body: "Your parent verification is complete. Awaiting deputy warden approval.",
+        data: { url: "/student" },
+      });
+      const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
+      if (deputyWardenUids.length > 0) {
+        await sendPushToUsers(deputyWardenUids, {
+          title: "Outpass awaiting your approval",
+          body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
+          data: { url: "/warden/dashboard" },
         });
-        const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
-        if (deputyWardenUids.length > 0) {
-          await sendPushToUsers(deputyWardenUids, {
-            title: "Outpass awaiting your approval",
-            body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
-            data: { url: "/warden/dashboard" },
-          });
-        }
-      } else {
-        await sendPushToUser(outpass.studentId, {
-          title: "Parent verified",
-          body: "Your parent verification is complete. Awaiting tutor approval.",
-          data: { url: "/student" },
-        });
+      }
+      // The tutor isn't a gate anymore, but still nudge them if they
+      // haven't signed yet — their approval is still wanted, just not
+      // blocking.
+      if (!outpass.tutorApproval) {
         const className = student.className ?? outpass.studentSnapshot.className;
         const tutorUids = await getTutorUidsForClass(className, year);
         if (tutorUids.length > 0) {
@@ -239,11 +230,13 @@ const TUTOR_ACTIONABLE_STATUSES: OutpassStatus[] = [
  * student's (className, year) — via the `tutorAssignments` collection,
  * see src/lib/tutor/routing.ts — may act, verified server-side here.
  *
- * Tutor approval and parent verification (the warden's telephonic check)
- * are independent tracks — the tutor can sign before or after the parent
- * is verified. If the parent track isn't done yet, this only records
- * `tutorApproval` and leaves `status` untouched; `markVerified()` is what
- * advances `status` to TUTOR_APPROVED once both tracks are complete.
+ * Tutor approval is a pure side-channel signature — it NEVER gates the
+ * deputy/chief warden chain (parent verification alone does that; see
+ * stateMachine.ts). Approving here only ever records `tutorApproval`, at
+ * any point before the deputy warden has acted, no matter what the main
+ * `status` is doing. Rejecting is the one exception that still closes the
+ * whole request immediately, since a tutor explicitly saying "no" is still
+ * meaningful even though waiting for a "yes" isn't.
  */
 export async function approveAsTutor(
   outpassId: string,
@@ -282,11 +275,7 @@ export async function approveAsTutor(
       signatureUrl: user.signatureUrl,
     };
 
-    const parentAlreadyVerified = outpass.verification?.parentResponse === "approved";
-    const willAdvance = decision === "approved" && parentAlreadyVerified;
-    const newStatus: OutpassStatus | null =
-      decision === "rejected" ? "CLOSED_REJECTED" : willAdvance ? "TUTOR_APPROVED" : null;
-
+    const newStatus: OutpassStatus | null = decision === "rejected" ? "CLOSED_REJECTED" : null;
     if (newStatus) {
       assertTransition(outpass.status, newStatus);
     }
@@ -302,32 +291,11 @@ export async function approveAsTutor(
       });
 
     if (decision === "approved") {
-      if (willAdvance) {
-        await sendPushToUser(outpass.studentId, {
-          title: "Tutor approved",
-          body: "Your tutor and parent have both approved. Awaiting deputy warden approval.",
-          data: { url: "/student" },
-        });
-
-        const hostelId = student.hostelId;
-        const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-        if (hostelId) {
-          const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
-          if (deputyWardenUids.length > 0) {
-            await sendPushToUsers(deputyWardenUids, {
-              title: "Outpass awaiting your approval",
-              body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
-              data: { url: "/warden/dashboard" },
-            });
-          }
-        }
-      } else {
-        await sendPushToUser(outpass.studentId, {
-          title: "Tutor approved",
-          body: "Your tutor approved your outpass. Awaiting parent verification by the warden.",
-          data: { url: "/student" },
-        });
-      }
+      await sendPushToUser(outpass.studentId, {
+        title: "Tutor approved",
+        body: "Your tutor approved your outpass.",
+        data: { url: "/student" },
+      });
     } else {
       await sendPushToUser(outpass.studentId, {
         title: "Tutor rejected",

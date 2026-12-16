@@ -24,7 +24,7 @@ export function VerifyActions({ outpassId }: { outpassId: string }) {
     return (
       <p className="mt-6 text-sm font-semibold text-text-secondary">
         {done === "approved"
-          ? "Marked verified — forwarded to the tutor."
+          ? "Marked verified — awaiting deputy warden approval."
           : "Marked declined — outpass closed."}
       </p>
     );

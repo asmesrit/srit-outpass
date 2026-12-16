@@ -135,6 +135,19 @@ export interface OutpassVerification {
   parentResponse: "approved" | "declined" | null;
 }
 
+// A student's request to push back an already-issued pass's return time
+// (e.g. an exam got postponed) — see src/lib/outpass/extensionActions.ts.
+// Deputy-warden-approved only; the chief warden is notified either way but
+// never acts on it.
+export interface ExtensionRequest {
+  requestedAt: string; // ISO timestamp
+  newEnteringDateTimeExpected: string; // ISO timestamp
+  reason: string;
+  status: "pending" | "approved" | "declined";
+  decidedBy?: string; // uid
+  decidedAt?: string; // ISO timestamp
+}
+
 export interface Outpass {
   id: string;
   passCode: string;
@@ -159,6 +172,15 @@ export interface Outpass {
   cancellationReason?: string;
   cancelledAt?: string;
   cancelledBy?: string;
+  // Optional: set once a return is recorded more than
+  // LATE_RETURN_GRACE_MINUTES past `enteringDateTimeExpected` — see
+  // src/lib/outpass/lateness.ts. Blocks the student from creating a new
+  // outpass until explained via submitLateReturnReason().
+  lateReturnReason?: string;
+  lateReturnReasonSubmittedAt?: string;
+  // Optional: a student's request to extend this pass's return time — see
+  // ExtensionRequest above and src/lib/outpass/extensionActions.ts.
+  extensionRequest?: ExtensionRequest;
   verification: OutpassVerification;
   tutorApproval: ApprovalRecord | null;
   deputyWardenApproval: ApprovalRecord | null;

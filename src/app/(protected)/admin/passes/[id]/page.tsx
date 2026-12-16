@@ -12,6 +12,7 @@ import { SlotForm } from "@/app/(protected)/warden/slots/SlotForm";
 import { VerifyActions } from "@/app/(protected)/warden/verify/[id]/VerifyActions";
 import { TutorQueueCard } from "@/app/(protected)/tutor/queue/TutorQueueCard";
 import { ApproveAction } from "@/app/(protected)/warden/approve/[id]/ApproveAction";
+import { ExtensionDecisionActions } from "@/app/(protected)/warden/dashboard/ExtensionDecisionActions";
 import { AdminOverrideButton } from "./AdminOverrideButton";
 
 function ApprovalRow({
@@ -147,6 +148,29 @@ export default async function AdminPassDetailPage({
         </div>
       </section>
 
+      {outpass.extensionRequest && (
+        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Extension Request
+          </h2>
+          <p className="mt-3 text-sm text-text-primary">
+            Requested {formatDateTime(outpass.extensionRequest.requestedAt)} — new return:{" "}
+            {formatDateTime(outpass.extensionRequest.newEnteringDateTimeExpected)}
+          </p>
+          <p className="mt-1 text-sm text-text-secondary">
+            &ldquo;{outpass.extensionRequest.reason}&rdquo;
+          </p>
+          {outpass.extensionRequest.status === "pending" ? (
+            <ExtensionDecisionActions outpassId={outpass.id} />
+          ) : (
+            <p className="mt-2 text-xs font-medium text-text-secondary">
+              {outpass.extensionRequest.status === "approved" ? "Approved" : "Declined"} ·{" "}
+              {formatDateTime(outpass.extensionRequest.decidedAt)}
+            </p>
+          )}
+        </section>
+      )}
+
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Act As Any Role
@@ -190,7 +214,7 @@ export default async function AdminPassDetailPage({
               </div>
             )}
 
-          {outpass.status === "TUTOR_APPROVED" && (
+          {(outpass.status === "PARENT_VERIFIED" || outpass.status === "TUTOR_APPROVED") && (
             <div>
               <p className="mb-2 text-xs font-medium uppercase tracking-wide text-text-secondary">
                 Deputy Warden Approval
@@ -226,9 +250,15 @@ export default async function AdminPassDetailPage({
           )}
 
           {!canFastTrack &&
-            !["PENDING_SLOT", "SLOT_ALLOTTED", "TUTOR_APPROVED", "DEPUTY_WARDEN_APPROVED"].includes(
-              outpass.status
-            ) && <p className="text-sm text-text-secondary">No action available for this status.</p>}
+            ![
+              "PENDING_SLOT",
+              "SLOT_ALLOTTED",
+              "PARENT_VERIFIED",
+              "TUTOR_APPROVED",
+              "DEPUTY_WARDEN_APPROVED",
+            ].includes(outpass.status) && (
+              <p className="text-sm text-text-secondary">No action available for this status.</p>
+            )}
         </div>
       </section>
     </div>

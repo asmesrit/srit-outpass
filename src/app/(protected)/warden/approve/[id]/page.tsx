@@ -73,7 +73,7 @@ export default async function WardenApprovePage({
 
   const canActAsDeputy =
     user.roles.includes("deputy_warden") &&
-    outpass.status === "TUTOR_APPROVED" &&
+    (outpass.status === "PARENT_VERIFIED" || outpass.status === "TUTOR_APPROVED") &&
     !!hostelId &&
     (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
   const canActAsChief =

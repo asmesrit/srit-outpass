@@ -94,7 +94,7 @@ export async function isWardenResponsibleFor(
  */
 export async function getOutpassesForWarden(
   wardenUid: string,
-  status: OutpassStatus,
+  status: OutpassStatus | OutpassStatus[],
   level?: "deputy_warden" | "chief_warden"
 ): Promise<Outpass[]> {
   const assignmentsSnap = await adminDb
@@ -110,7 +110,7 @@ export async function getOutpassesForWarden(
 
   const outpassesSnap = await adminDb
     .collection("outpasses")
-    .where("status", "==", status)
+    .where("status", "in", Array.isArray(status) ? status : [status])
     .get();
 
   if (outpassesSnap.empty) return [];
@@ -124,6 +124,53 @@ export async function getOutpassesForWarden(
   // batched read for every candidate instead of N separate round trips —
   // matters a lot once the function and the database aren't in the same
   // region.
+  const studentRefs = candidates.map((o) => adminDb.collection("users").doc(o.studentId));
+  const studentSnaps = await adminDb.getAll(...studentRefs);
+
+  const results: Outpass[] = [];
+  studentSnaps.forEach((studentSnap, i) => {
+    const outpass = candidates[i]!;
+    const studentData = studentSnap.data() as UserProfile | undefined;
+    const hostelId = studentData?.hostelId;
+    const year = (studentData?.year ?? outpass.studentSnapshot.year) as AcademicYear;
+
+    if (!hostelId) return;
+
+    const matches = combos.some(
+      (combo) => combo.hostelId === hostelId && (combo.year === year || combo.year === "all")
+    );
+    if (matches) results.push(outpass);
+  });
+
+  return results;
+}
+
+/**
+ * Deputy-warden-only dashboard helper: every outpass with a *pending*
+ * extension request (see src/lib/outpass/extensionActions.ts) within this
+ * warden's assigned (hostelId, year) combos — same shape/scale tradeoffs as
+ * getOutpassesForWarden above, just keyed on `extensionRequest.status`
+ * instead of the main `status` field (extensions don't touch `status` at
+ * all until approved, so they'd never show up in that query).
+ */
+export async function getPendingExtensionsForWarden(wardenUid: string): Promise<Outpass[]> {
+  const assignmentsSnap = await adminDb
+    .collection("wardenAssignments")
+    .where("wardenUid", "==", wardenUid)
+    .where("level", "==", "deputy_warden")
+    .get();
+
+  const combos = assignmentsSnap.docs.map((doc) => doc.data() as WardenAssignmentDoc);
+  if (combos.length === 0) return [];
+
+  const outpassesSnap = await adminDb
+    .collection("outpasses")
+    .where("extensionRequest.status", "==", "pending")
+    .get();
+
+  if (outpassesSnap.empty) return [];
+
+  const candidates = outpassesSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
   const studentRefs = candidates.map((o) => adminDb.collection("users").doc(o.studentId));
   const studentSnaps = await adminDb.getAll(...studentRefs);
 
