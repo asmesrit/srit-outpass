@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createWardenAssignment } from "@/lib/admin/actions";
+import { createWardenAssignment } from "@/lib/admin/setupActions";
 import type { AcademicYear, Hostel } from "@/lib/types";
 
 type WardenLevel = "deputy_warden" | "chief_warden";
@@ -22,8 +22,12 @@ export function CreateWardenAssignmentForm({
   const [hostelId, setHostelId] = useState(hostels[0]?.id ?? "");
   const [year, setYear] = useState<AcademicYear | "all">("all");
   const [level, setLevel] = useState<WardenLevel>(wardens[0]?.levels[0] ?? "deputy_warden");
+  const [floors, setFloors] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const hostelFloors = hostels.find((h) => h.id === hostelId)?.floors ?? [];
+  const choosesFloors = level === "deputy_warden" && hostelFloors.length > 0;
 
   const selectedWarden = wardens.find((w) => w.uid === wardenUid);
   // A warden holding both levels can be assigned as either — default/limit
@@ -35,7 +39,7 @@ export function CreateWardenAssignmentForm({
     setError(null);
 
     if (!wardenUid || !hostelId || !selectedWarden) {
-      setError("Select a warden and a hostel.");
+      setError("Select a warden and a block.");
       return;
     }
 
@@ -46,8 +50,10 @@ export function CreateWardenAssignmentForm({
         hostelId,
         year,
         level,
+        floors: choosesFloors ? floors : [],
       });
       if (result.ok) {
+        setFloors([]);
         router.refresh();
       } else {
         setError(result.error);
@@ -63,8 +69,8 @@ export function CreateWardenAssignmentForm({
     return (
       <p className="rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary shadow-sm">
         {hostels.length === 0
-          ? "Add a hostel before creating warden assignments."
-          : "No deputy_warden / chief_warden accounts exist yet — create one on the Accounts page first."}
+          ? "Add a block before creating warden assignments."
+          : "No warden accounts exist yet — create one on the Accounts page first."}
       </p>
     );
   }
@@ -77,6 +83,7 @@ export function CreateWardenAssignmentForm({
       <div>
         <label className="block text-sm font-medium text-text-primary">Warden</label>
         <select
+          aria-label="Warden"
           value={wardenUid}
           onChange={(e) => {
             const warden = wardens.find((w) => w.uid === e.target.value);
@@ -98,6 +105,7 @@ export function CreateWardenAssignmentForm({
       <div>
         <label className="block text-sm font-medium text-text-primary">Level</label>
         <select
+          aria-label="Level"
           value={level}
           onChange={(e) => setLevel(e.target.value as WardenLevel)}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -113,10 +121,14 @@ export function CreateWardenAssignmentForm({
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-text-primary">Hostel</label>
+        <label className="block text-sm font-medium text-text-primary">Block</label>
         <select
+          aria-label="Block"
           value={hostelId}
-          onChange={(e) => setHostelId(e.target.value)}
+          onChange={(e) => {
+            setHostelId(e.target.value);
+            setFloors([]);
+          }}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         >
           {hostels.map((h) => (
@@ -130,6 +142,7 @@ export function CreateWardenAssignmentForm({
       <div>
         <label className="block text-sm font-medium text-text-primary">Year</label>
         <select
+          aria-label="Year"
           value={year}
           onChange={(e) => setYear(e.target.value as AcademicYear | "all")}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -142,6 +155,33 @@ export function CreateWardenAssignmentForm({
         </select>
       </div>
 
+      {choosesFloors && (
+        <fieldset className="sm:order-last sm:col-span-5">
+          <legend className="text-sm font-medium text-text-primary">
+            Floors{" "}
+            <span className="font-normal text-text-secondary">
+              (leave all unticked for the whole block)
+            </span>
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            {hostelFloors.map((floor) => (
+              <label key={floor} className="flex items-center gap-1.5 text-sm text-text-primary">
+                <input
+                  type="checkbox"
+                  checked={floors.includes(floor)}
+                  onChange={(e) =>
+                    setFloors((prev) =>
+                      e.target.checked ? [...prev, floor] : prev.filter((f) => f !== floor)
+                    )
+                  }
+                />
+                {floor}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <div>
         <button
           type="submit"
@@ -153,7 +193,7 @@ export function CreateWardenAssignmentForm({
       </div>
 
       {error && (
-        <p className="sm:col-span-5 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
+        <p role="alert" className="sm:order-last sm:col-span-5 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}

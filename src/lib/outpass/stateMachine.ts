@@ -25,9 +25,14 @@ import type { OutpassStatus } from "@/lib/types";
 // Decline/reject branches terminate into their CLOSED_* state directly, from
 // whichever of PENDING_SLOT/SLOT_ALLOTTED/PARENT_VERIFIED the request was at
 // when the decline/reject happened.
-// CANCELLED is reachable from every non-terminal status.
-// OVERDUE is reachable from PASS_ISSUED and OUT (a late-return flag), and can
-// still resolve forward into RETURNED / CLOSED_COMPLETED, or CANCELLED.
+// CANCELLED is reachable from every non-terminal status up to OUT. An OVERDUE
+// or RETURNED pass can't be cancelled — that would erase a late return
+// without the explanation the student owes.
+// OVERDUE is set on an OUT pass once its return time plus the grace period
+// has passed (see lifecycle.ts), and resolves forward into RETURNED /
+// CLOSED_COMPLETED when the student is scanned back in.
+// RETURNED means "back, but late and not yet explained". An on-time return,
+// or a late one once explained, goes on to CLOSED_COMPLETED.
 //
 // TUTOR_APPROVED is kept in the enum/map below ONLY so any outpass that
 // reached it under the old (pre tutor-gate-removal) logic can still be
@@ -47,10 +52,10 @@ export const ALLOWED_TRANSITIONS: Record<OutpassStatus, OutpassStatus[]> = {
   CHIEF_WARDEN_APPROVED: ["PASS_ISSUED", "CANCELLED"],
   PASS_ISSUED: ["OUT", "OVERDUE", "CANCELLED"],
   OUT: ["RETURNED", "OVERDUE", "CANCELLED"],
-  RETURNED: ["CLOSED_COMPLETED", "CANCELLED"],
+  RETURNED: ["CLOSED_COMPLETED"],
   CLOSED_COMPLETED: [],
   CANCELLED: [],
-  OVERDUE: ["RETURNED", "CLOSED_COMPLETED", "CANCELLED"],
+  OVERDUE: ["RETURNED", "CLOSED_COMPLETED"],
 };
 
 /** Returns true if `status` is a terminal state (no further transitions

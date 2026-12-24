@@ -185,7 +185,7 @@ export default async function OutpassDetailPage({
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh passId={outpass.id} />
       <Link
         href="/student/history"
         className="text-sm text-text-secondary hover:text-text-primary"

@@ -4,12 +4,15 @@ import { z } from "zod";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUsers } from "@/lib/notifications";
+import { listHostels, matchHostel } from "@/lib/hostels";
+import { notifyUsers } from "@/lib/notifications";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
+import { signatureForSigning } from "@/lib/signatures";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
+import { getWardenUidsFor } from "@/lib/warden/routing";
 import { findUnresolvedLateReturn, isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import type {
   AcademicYear,
@@ -73,6 +76,9 @@ export async function createOutpass(
 ): Promise<CreateOutpassResult> {
   const user = await requireRole(["student"]);
   try {
+    if (user.approval) {
+      throw new Error("Your account must be approved before you can request an outpass.");
+    }
     if (!user.signatureUrl) {
       throw new Error("Please set up your signature before submitting a request.");
     }
@@ -98,11 +104,19 @@ export async function createOutpass(
       throw new Error("Your student profile is incomplete. Please contact your warden.");
     }
 
-    const hostelSnap = await adminDb
-    .collection("hostels")
-    .doc(user.hostelId)
-    .get();
-  const hostelName = (hostelSnap.data()?.name as string | undefined) ?? "";
+    // Without a real hostel this request would reach no warden, so refuse it
+    // with a clear message instead of leaving it stuck. A hand-typed name
+    // from an older sign-up is accepted, and corrected on the profile, when
+    // it matches exactly one hostel.
+    const hostel = matchHostel(await listHostels(), user.hostelId);
+    if (!hostel) {
+      throw new Error(
+        "Your hostel isn't set correctly on your profile. Please ask the admin to select your hostel, then try again."
+      );
+    }
+    if (hostel.id !== user.hostelId) {
+      await adminDb.collection("users").doc(user.uid).update({ hostelId: hostel.id });
+    }
 
   const passCode = await reserveNextPassCode();
   const now = new Date().toISOString();
@@ -112,11 +126,12 @@ export async function createOutpass(
     registerNumber: user.registerNumber,
     className: user.className,
     year: user.year as AcademicYear,
-    hostelName,
+    hostelId: hostel.id,
+    hostelName: hostel.name,
     roomNo: user.roomNo,
     floor: user.floor,
     parentPhone: user.parentPhone,
-    signatureUrl: user.signatureUrl,
+    signatureUrl: await signatureForSigning(user),
   };
 
   const newOutpass: Omit<Outpass, "id"> = {
@@ -148,25 +163,17 @@ export async function createOutpass(
 
   const docRef = await adminDb.collection("outpasses").add(newOutpass);
 
-  // Notify every warden assigned to this hostel/year (any level — whoever
+  // Notify the wardens responsible for this student (either level — whoever
   // allots slots) that a new request is waiting on them.
   try {
-    const assignmentsSnap = await adminDb
-      .collection("wardenAssignments")
-      .where("hostelId", "==", user.hostelId)
-      .get();
-
-    const uids = new Set<string>();
-    assignmentsSnap.forEach((doc) => {
-      const data = doc.data();
-      const assignmentYear = data.year as AcademicYear | "all" | undefined;
-      if (assignmentYear === "all" || assignmentYear === user.year) {
-        if (typeof data.wardenUid === "string") uids.add(data.wardenUid);
-      }
-    });
+    const place = { hostelId: hostel.id, year: user.year as AcademicYear, floor: user.floor };
+    const uids = new Set([
+      ...(await getWardenUidsFor(place, "deputy_warden")),
+      ...(await getWardenUidsFor(place, "chief_warden")),
+    ]);
 
     if (uids.size > 0) {
-      await sendPushToUsers([...uids], {
+      await notifyUsers([...uids], {
         title: "New outpass request",
         body: `${user.name} requested an outpass`,
         data: { url: "/warden/dashboard" },
@@ -186,7 +193,7 @@ export async function createOutpass(
   try {
     const tutorUids = await getTutorUidsForClass(user.className!, user.year as AcademicYear);
     if (tutorUids.length > 0) {
-      await sendPushToUsers(tutorUids, {
+      await notifyUsers(tutorUids, {
         title: "New outpass request",
         body: `${user.name} is awaiting your approval`,
         data: { url: "/tutor/queue" },
@@ -282,7 +289,9 @@ export async function submitLateReturnReason(
       throw new Error("This pass doesn't have an unresolved late return.");
     }
 
+    // The explanation was the only thing keeping this pass open.
     await ref.update({
+      status: "CLOSED_COMPLETED" satisfies OutpassStatus,
       lateReturnReason: trimmed,
       lateReturnReasonSubmittedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -340,7 +349,7 @@ export async function requestPrint(outpassId: string): Promise<ActionResult> {
         .get();
       const printShopUids = printShopSnap.docs.map((doc) => doc.id);
       if (printShopUids.length > 0) {
-        await sendPushToUsers(printShopUids, {
+        await notifyUsers(printShopUids, {
           title: "New print request",
           body: `${outpass.studentSnapshot.name} (${outpass.passCode}) needs printing`,
           data: { url: "/print-shop/queue" },

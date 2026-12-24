@@ -2,12 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { floorLabel } from "@/lib/names";
 import { findUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { NewOutpassForm } from "./NewOutpassForm";
 
 export default async function NewOutpassPage() {
   const user = await requireRole(["student"]);
 
+  if (user.approval) redirect("/student");
   if (!user.signatureUrl) {
     redirect("/account/signature");
   }
@@ -92,7 +94,7 @@ export default async function NewOutpassPage() {
             <dt className="text-xs text-text-secondary">Room</dt>
             <dd className="text-sm font-medium text-text-primary">
               {user.roomNo ?? "—"}
-              {user.floor ? ` (Floor ${user.floor})` : ""}
+              {user.floor ? ` (${floorLabel(user.floor)})` : ""}
             </dd>
           </div>
           <div>

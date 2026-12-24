@@ -1,22 +1,34 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { PageLinks } from "@/components/PageLinks";
 import { StatusBadge } from "@/components/StatusBadge";
 import { formatDateTime } from "@/lib/formatDate";
+import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import type { Outpass } from "@/lib/types";
 
-export default async function OutpassHistoryPage() {
-  const user = await requireRole(["student"]);
+const PER_PAGE = 20;
 
-  const snap = await adminDb
+export default async function OutpassHistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ before?: string }>;
+}) {
+  const user = await requireRole(["student"]);
+  const { before } = await searchParams;
+
+  let query = adminDb
     .collection("outpasses")
     .where("studentId", "==", user.uid)
-    .orderBy("createdAt", "desc")
-    .get();
+    .orderBy("createdAt", "desc");
+  if (before) query = query.startAfter(before);
+  // One extra shows whether there is another page.
+  const snap = await query.limit(PER_PAGE + 1).select(...PASS_LIST_FIELDS).get();
 
-  const outpasses = snap.docs.map(
-    (doc) => ({ id: doc.id, ...doc.data() }) as Outpass
-  );
+  const outpasses = snap.docs
+    .slice(0, PER_PAGE)
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as Outpass);
+  const hasOlder = snap.docs.length > PER_PAGE;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
@@ -34,7 +46,7 @@ export default async function OutpassHistoryPage() {
 
       {outpasses.length === 0 ? (
         <p className="mt-6 text-sm text-text-secondary">
-          You have not submitted any outpass requests yet.
+          {before ? "No older requests." : "You have not submitted any outpass requests yet."}
         </p>
       ) : (
         <ul className="mt-6 space-y-3">
@@ -61,6 +73,15 @@ export default async function OutpassHistoryPage() {
           ))}
         </ul>
       )}
+
+      <PageLinks
+        firstHref={before ? "/student/history" : null}
+        nextHref={
+          hasOlder
+            ? `/student/history?before=${encodeURIComponent(outpasses[outpasses.length - 1]!.createdAt)}`
+            : null
+        }
+      />
     </div>
   );
 }

@@ -4,16 +4,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { signInWithCustomToken, signOut } from "firebase/auth";
 import {
   ROLE_HOME_ROUTES,
   establishSession,
+  signInErrorMessage,
   signInWithGoogle,
   signInWithIdentifier,
 } from "@/lib/firebase/auth-helpers";
-import { provisionStaffFromInvite } from "@/lib/auth/staffOnboarding";
+import { prepareGoogleSignIn } from "@/lib/auth/firstSignIn";
 import { pickPrimaryRole } from "@/lib/roles";
 import { auth } from "@/lib/firebase/client";
 import { Footer } from "@/components/Footer";
+import { PORTAL_URL } from "@/lib/portal";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,14 +31,18 @@ export default function LoginPage() {
     try {
       await signInWithGoogle();
 
-      // If this email was pre-approved by the admin as faculty/staff (no
-      // users/{uid} profile yet), auto-provision their profile from that
-      // invite before reading the session role — a no-op for everyone else
-      // (returning users, or a first-time student with no invite).
+      // Someone the admin has already added gets their account here, the
+      // first time they sign in.
       const idToken = await auth.currentUser?.getIdToken();
-      if (idToken) {
-        await provisionStaffFromInvite(idToken);
+      if (!idToken) throw new Error("No ID token after signing in.");
+      const prepared = await prepareGoogleSignIn(idToken);
+      if (!prepared.ok) {
+        await signOut(auth);
+        setError(prepared.error);
+        setLoading(null);
+        return;
       }
+      if (prepared.customToken) await signInWithCustomToken(auth, prepared.customToken);
 
       const roles = await establishSession();
       // A null roles means this Google account has never finished
@@ -43,8 +50,8 @@ export default function LoginPage() {
       // complete it instead of erroring, since clicking "Sign in" instead
       // of "Sign up" is an easy mistake for a first-time student to make.
       router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
-    } catch {
-      setError("Google sign-in failed. Please try again.");
+    } catch (err) {
+      setError(signInErrorMessage(err, "Google sign-in failed. Please try again."));
       setLoading(null);
     }
   }
@@ -59,9 +66,10 @@ export default function LoginPage() {
       router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch (err) {
       setError(
-        err instanceof Error && err.message
-          ? err.message
-          : "Invalid login or password."
+        signInErrorMessage(
+          err,
+          err instanceof Error && err.message ? err.message : "Invalid login or password."
+        )
       );
       setLoading(null);
     }
@@ -157,10 +165,13 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-sm text-text-secondary">
           New student?{" "}
           <Link href="/signup" className="font-medium text-primary hover:underline">
-            Create an account
+            Sign up with an access code
           </Link>
         </p>
       </div>
+        <a href={PORTAL_URL} className="mt-6 text-sm font-medium text-primary hover:underline">
+          All Apps
+        </a>
       </div>
       <Footer />
     </div>

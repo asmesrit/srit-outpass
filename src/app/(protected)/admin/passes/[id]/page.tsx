@@ -71,7 +71,7 @@ export default async function AdminPassDetailPage({
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh passId={outpass.id} />
       <Link href="/admin/passes" className="text-sm text-text-secondary hover:text-text-primary">
         ← Back to all passes
       </Link>

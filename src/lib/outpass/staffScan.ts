@@ -75,12 +75,13 @@ export async function locateOutpassForStaff(
 
     const isWarden = user.roles.includes("deputy_warden") || user.roles.includes("chief_warden");
     if (isWarden && hostelId) {
+      const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
       const responsibleDeputy =
         user.roles.includes("deputy_warden") &&
-        (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
+        (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
       const responsibleChief =
         user.roles.includes("chief_warden") &&
-        (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+        (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
 
       if ((responsibleDeputy || responsibleChief) && outpass.status === "PENDING_SLOT") {
         return {

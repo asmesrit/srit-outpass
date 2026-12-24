@@ -1,12 +1,14 @@
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { getQueuedPasses } from "@/lib/outpass/livePasses";
 import { getClassesForTutor } from "@/lib/tutor/routing";
-import type { Outpass } from "@/lib/types";
+import type { OutpassStatus } from "@/lib/types";
 import { TutorQueueCard } from "./TutorQueueCard";
+
+const TUTOR_STATUSES: OutpassStatus[] = ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED"];
 
 export default async function TutorQueuePage({
   searchParams,
@@ -19,26 +21,20 @@ export default async function TutorQueuePage({
   // Tutor approval doesn't wait on parent verification (the two are
   // independent tracks — see stateMachine.ts), so a request shows up here
   // the moment it's submitted, not just once PARENT_VERIFIED. We fetch
-  // every outpass still pre-TUTOR_APPROVED and drop any the tutor has
+  // every outpass still pre-TUTOR_APPROVED (from the shared queue list) and drop any the tutor has
   // already decided on (status may not have moved yet if the parent track
   // is still pending), then filter in JS against which (className, year)
   // combos this tutor is assigned to (see src/lib/tutor/routing.ts) —
   // `studentSnapshot` already carries both fields, so no extra per-student
-  // reads are needed here. Fine at pilot scale (one class's worth of
-  // pending approvals at a time). Admin sees every class's queue (acting
-  // as the super-role — see adminActions.ts).
+  // reads are needed here. Admin sees every class's queue (acting as the
+  // super-role — see adminActions.ts).
   const isAdmin = user.roles.includes("admin");
   const myClasses = isAdmin ? null : new Set(
     (await getClassesForTutor(user.uid)).map((c) => `${c.className}|${c.year}`)
   );
 
-  const snap = await adminDb
-    .collection("outpasses")
-    .where("status", "in", ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED"])
-    .get();
-
-  const myOutpasses = snap.docs
-    .map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass)
+  const myOutpasses = (await getQueuedPasses())
+    .filter((o) => TUTOR_STATUSES.includes(o.status))
     .filter((o) => !o.tutorApproval)
     .filter(
       (o) =>

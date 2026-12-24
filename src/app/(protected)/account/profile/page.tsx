@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
+import { personalEmailRef } from "@/lib/auth/studentRecords";
 import { adminDb } from "@/lib/firebase/admin";
 import { InstallAppSection } from "@/components/InstallAppSection";
 import { formatRoles } from "@/lib/roles";
@@ -25,14 +26,20 @@ export default async function ProfilePage() {
     hostelName = (hostelSnap.data()?.name as string | undefined) ?? null;
   }
 
+  const isStudent = user.roles.includes("student");
+  const emailReservation =
+    isStudent && user.personalEmail
+      ? (await personalEmailRef(user.personalEmail).get()).data()
+      : undefined;
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text-primary">My Profile</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        View your account details and update the fields you're allowed to change.
+        View your account details and update the fields you&apos;re allowed to change.
       </p>
 
-      {user.roles.includes("student") && (
+      {isStudent && (
         <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
             Institutional Details
@@ -45,6 +52,7 @@ export default async function ProfilePage() {
             <InfoRow label="Class" value={user.className} />
             <InfoRow label="Year" value={user.year} />
             <InfoRow label="Hostel" value={hostelName} />
+            <InfoRow label="Floor" value={user.floor} />
           </dl>
         </section>
       )}
@@ -71,7 +79,13 @@ export default async function ProfilePage() {
           Editable Details
         </h2>
         <div className="mt-4">
-          <ProfileForm user={user} />
+          {user.approval ? (
+            <p className="text-sm text-text-secondary">
+              You can change these once your account is approved.
+            </p>
+          ) : (
+            <ProfileForm user={user} />
+          )}
         </div>
       </section>
 
@@ -89,7 +103,13 @@ export default async function ProfilePage() {
           Personal Email
         </h2>
         <div className="mt-3">
-          <PersonalEmailForm currentEmail={user.personalEmail} />
+          <PersonalEmailForm
+            key={user.personalEmail}
+            currentEmail={user.personalEmail}
+            confirmation={
+              !isStudent ? null : emailReservation?.confirmed === true ? "confirmed" : "unconfirmed"
+            }
+          />
         </div>
       </section>
 

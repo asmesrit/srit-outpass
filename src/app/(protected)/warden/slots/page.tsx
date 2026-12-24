@@ -1,10 +1,9 @@
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
+import { getQueuedPasses } from "@/lib/outpass/livePasses";
 import { getOutpassesForWarden } from "@/lib/warden/routing";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
-import type { Outpass } from "@/lib/types";
 import { SlotForm } from "./SlotForm";
 
 export default async function WardenSlotsPage({
@@ -17,13 +16,9 @@ export default async function WardenSlotsPage({
 
   // Admin acts as the super-role — sees every pending-slot request, not
   // just the ones matching their own warden assignments.
-  let outpasses: Outpass[];
-  if (user.roles.includes("admin")) {
-    const snap = await adminDb.collection("outpasses").where("status", "==", "PENDING_SLOT").get();
-    outpasses = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
-  } else {
-    outpasses = await getOutpassesForWarden(user.uid, "PENDING_SLOT");
-  }
+  const outpasses = user.roles.includes("admin")
+    ? (await getQueuedPasses()).filter((o) => o.status === "PENDING_SLOT")
+    : await getOutpassesForWarden(user.uid, "PENDING_SLOT");
 
   outpasses.sort((a, b) => a.leavingDateTime.localeCompare(b.leavingDateTime));
 

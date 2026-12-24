@@ -1,11 +1,12 @@
 "use client";
 
+import { FirebaseError } from "firebase/app";
 import {
   GoogleAuthProvider,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase/client";
+import { auth, withSeparateAuth } from "@/lib/firebase/client";
 import type { UserRole } from "@/lib/types";
 
 // Client-side authentication helpers. All of these run in the browser and
@@ -27,6 +28,26 @@ export async function signInWithGoogle(hostedDomain?: string): Promise<void> {
     provider.setCustomParameters({ hd: hostedDomain });
   }
   await signInWithPopup(auth, provider);
+}
+
+/**
+ * Asks the user to sign in to one particular Google account, without leaving
+ * their own. Returns proof of it for the server, or null if they closed the
+ * window.
+ */
+export async function proveGoogleAccount(email: string): Promise<string | null> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ login_hint: email, prompt: "select_account" });
+  try {
+    return await withSeparateAuth(async (separateAuth) => {
+      const { user } = await signInWithPopup(separateAuth, provider);
+      return user.getIdToken();
+    });
+  } catch (err) {
+    const closed = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
+    if (err instanceof FirebaseError && closed.includes(err.code)) return null;
+    throw err;
+  }
 }
 
 /**
@@ -64,6 +85,30 @@ export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
   admin: "/admin/users",
 };
 
+const INACTIVE_ACCOUNT_MESSAGE = "Your account is inactive. Please contact the admin.";
+
+/** Thrown when an admin has switched this account to Inactive, so the login
+ * and sign-up pages can say so instead of a generic "sign-in failed". */
+export class InactiveAccountError extends Error {
+  constructor() {
+    super(INACTIVE_ACCOUNT_MESSAGE);
+    this.name = "InactiveAccountError";
+  }
+}
+
+/** True for our own inactive-account error, and for Firebase's equivalent
+ * when the sign-in itself is refused because the account is disabled. */
+export function isInactiveAccountError(err: unknown): boolean {
+  return (
+    err instanceof InactiveAccountError ||
+    (err instanceof FirebaseError && err.code === "auth/user-disabled")
+  );
+}
+
+export function signInErrorMessage(err: unknown, fallback: string): string {
+  return isInactiveAccountError(err) ? INACTIVE_ACCOUNT_MESSAGE : fallback;
+}
+
 /**
  * Takes the currently signed-in Firebase Auth user's ID token and POSTs it
  * to `/api/auth/session` to establish the server session cookie. Must be
@@ -90,6 +135,9 @@ export async function establishSession(): Promise<UserRole[] | null> {
     body: JSON.stringify({ idToken }),
   });
 
+  if (response.status === 403) {
+    throw new InactiveAccountError();
+  }
   if (!response.ok) {
     throw new Error("Failed to establish server session.");
   }

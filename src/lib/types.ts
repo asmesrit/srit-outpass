@@ -13,6 +13,14 @@ export type UserRole =
 
 export type AcademicYear = "1" | "2" | "3" | "4";
 
+/** Set while a student's details still have to be approved by the admin or a deputy warden. */
+export interface StudentApproval {
+  status: "waiting" | "rejected";
+  submittedAt: string; // ISO timestamp
+  // Why it was rejected. The student corrects the form and sends it again.
+  reason?: string;
+}
+
 export interface UserProfile {
   uid: string;
   // A single person can hold more than one role (e.g. a faculty member who
@@ -23,6 +31,8 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
+  // Address of the stored image ("/api/signature/{id}"), or the image itself
+  // on older profiles. See src/lib/signatures.ts.
   signatureUrl: string | null;
   createdAt: string; // ISO timestamp
   active: boolean;
@@ -45,6 +55,10 @@ export interface UserProfile {
   roomNo?: string;
   floor?: string;
   parentPhone?: string;
+  // Missing means approved, which covers everyone who joined before approvals.
+  approval?: StudentApproval;
+  approvedBy?: string; // uid
+  approvedAt?: string; // ISO timestamp
   fcmTokens?: string[];
 
   // Optional staff fields
@@ -56,6 +70,8 @@ export interface Hostel {
   id: string;
   name: string;
   type: "boys" | "girls";
+  // In the order the admin added them. Missing until the admin adds some.
+  floors?: string[];
 }
 
 export interface WardenAssignment {
@@ -64,6 +80,16 @@ export interface WardenAssignment {
   year: AcademicYear | "all";
   wardenUid: string;
   level: "deputy_warden" | "chief_warden";
+  // Deputy wardens only: the floors they look after. Missing or empty means
+  // the whole hostel. See src/lib/warden/coverage.ts.
+  floors?: string[];
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  // Without the year, e.g. "CSE A": a class keeps its name as it moves up.
+  classes: string[];
 }
 
 // Which tutor is responsible for a (className, year) combo — see
@@ -108,6 +134,9 @@ export interface StudentSnapshot {
   registerNumber: string;
   className: string;
   year: AcademicYear;
+  // Lets the wardens' queues be sorted by hostel without reading each
+  // student's profile. Missing on passes made before it was added.
+  hostelId?: string;
   hostelName: string;
   roomNo: string;
   floor: string;
@@ -193,6 +222,17 @@ export interface Outpass {
   gateEntryScan: GateScan | null;
   createdAt: string; // ISO timestamp
   updatedAt: string; // ISO timestamp
+}
+
+// One entry in a user's in-app notification list, stored at
+// `users/{uid}/notifications/{id}` — see src/lib/notifications.ts.
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  url: string | null; // in-app path to open when tapped
+  read: boolean;
+  createdAt: string; // ISO timestamp
 }
 
 export interface AppSettings {

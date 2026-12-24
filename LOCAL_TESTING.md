@@ -1,0 +1,181 @@
+# Testing the Outpass app on your own computer
+
+This guide lets you run the whole app on a Windows computer and try it as a student, tutor, warden, security guard or admin.
+
+Everything uses **made-up data on your computer**. It never touches the real students, passes or accounts, so you can press any button safely.
+
+## 1. Install two programs (first time only)
+
+| Program | Which version | Where |
+|---|---|---|
+| Node.js | The **LTS** version | <https://nodejs.org> |
+| Java | Version **25** or newer | <https://adoptium.net> |
+
+Keep the default choices while installing. Then **restart the computer**.
+
+To check them, open **PowerShell** from the Start menu and run these one at a time. Each should print a version number.
+
+```powershell
+node -v
+java -version
+```
+
+## 2. Get the app ready (first time only)
+
+1. Open the `web` folder in File Explorer. It is the folder this guide is in.
+2. Click the address bar, type `cmd` and press **Enter**. A black window opens.
+3. Run this and wait for it to finish:
+
+```
+npm install
+```
+
+## 3. Start the app
+
+In the same black window, run:
+
+```
+npm run local
+```
+
+- The first start needs the internet and takes a few minutes, because it downloads Google's Firebase test tools. Later starts are much quicker.
+- When you see **Ready**, open <http://localhost:3000> in Chrome.
+- The first time you open each page it can take a few seconds.
+- Keep the black window open while you test.
+
+**To stop,** click the black window and press **Ctrl + C**. If it asks "Terminate batch job", type `Y`.
+
+**Every start begins with fresh data.** Anything you added is cleared, so you can always start again.
+
+## 4. Test accounts
+
+**The password for every account is `Outpass-Local-26`.** Type the login and password in the lower part of the login page.
+
+| Role | Login | What they look after |
+|---|---|---|
+| Admin | `admin@outpass.test` | Everything |
+| Warden (Chief Warden) | `chiefwarden@outpass.test` | All blocks |
+| Associate Warden (Deputy Warden) 1 | `deputy1@outpass.test` | Boys Block A: Ground and floor 1 |
+| Associate Warden (Deputy Warden) 2 | `deputy2@outpass.test` | Boys Block A: floors 2 and 3 |
+| Associate Warden (Deputy Warden) 3 | `deputy3@outpass.test` | Girls Block A: all floors |
+| Tutor | `tutor@outpass.test` | CSE A (year 2) and ECE A (year 1) |
+| Security | `security@outpass.test` | The gate |
+| Print Shop | `printshop@outpass.test` | Printing passes |
+| Student 1 | `TEST001` | Boys Block A, Ground, CSE A |
+| Student 2 | `TEST002` | Boys Block A, floor 2, CSE A |
+| Student 3 | `TEST003` | Girls Block A, floor 1, ECE A. Has no signature yet, so you can test drawing one |
+
+The app calls an associate warden a **Deputy Warden**.
+
+These accounts exist only on your computer. They do not work on the real website.
+
+**Tip:** to be two people at once, use a normal Chrome window for one and an Incognito window (**Ctrl + Shift + N**) for the other.
+
+## 5. What to test
+
+Tick each box if it works. If something goes wrong, see "Reporting a problem" below.
+
+### Test A: one pass from start to finish
+
+- [ ] **Student 2:** press **New Request**, give a reason, a leaving time later today and a return time tomorrow, then submit.
+- [ ] **Deputy Warden 1:** open **Allot Slots**. The request is **not** there, because floor 2 isn't theirs.
+- [ ] **Deputy Warden 2:** the request **is** there. Pick a time and press **Allot Slot**.
+- [ ] **Deputy Warden 2:** on the dashboard, open the verification call and record that the parent approved. No real call is made.
+- [ ] **Deputy Warden 2:** open the request and press **Sign & Approve**.
+- [ ] **Chief Warden:** open the request and press **Sign & Approve**.
+- [ ] **Student 2:** the pass is issued with a QR code, and the PDF opens.
+- [ ] **Security:** open **Manual Entry** and record the student going out, then coming back in.
+
+The tutor can also approve the request any time before the deputy warden does.
+
+### Test B: hostel setup (Admin, Hostels page)
+
+- [ ] Add a block with the floors `Ground, 1, 2`. Each floor shows "No deputy warden" in red.
+- [ ] Under **Warden Assignments**, link a deputy warden to one floor. The red message on that floor goes away.
+- [ ] Try to remove **Ground** from Boys Block A. The app refuses, because a student lives there.
+
+### Test C: departments and classes (Admin, Academics page)
+
+- [ ] Add a department with two classes.
+- [ ] Assign the tutor to one of the classes.
+- [ ] Try to remove **CSE A**. The app refuses, because students are in it.
+
+### Test D: moving a student (Admin, Users page)
+
+- [ ] **Student 1:** send a request. It goes to Deputy Warden 1.
+- [ ] **Admin:** open the **Students** list, change Student 1 to floor 3 and press **Save**.
+- [ ] **Deputy Warden 2:** the request is now in their list instead.
+
+### Test E: a new student joins with an access code
+
+- [ ] **Deputy Warden 1:** open **Students**, then **Access Codes**, and press **Create Code**. A code such as `K7M-4QX` appears, marked **Open**. Only Boys Block A can be chosen.
+- [ ] In an Incognito window, on the login page, press **Sign up with an access code**. Type a wrong code first. The app refuses it.
+- [ ] Type the real code and press **Continue**, then press the **Continue with your sritcbe.ac.in account** button. A test version of the Google window opens.
+- [ ] Press **Add new account**, type any made-up address ending in `@sritcbe.ac.in`, then press the sign-in button.
+- [ ] Fill in the form. After you choose the year, class, block and floor, the deputy warden, chief warden and class tutor fill in by themselves.
+- [ ] Draw a signature, then press **Continue**. The page says **Waiting for approval**, and the menu has no **New Request**.
+
+### Test F: approving a new student
+
+Do Test E first, and keep both windows open.
+
+- [ ] **Deputy Warden 1:** the bell shows a new notification. Open **Students**. The new student is listed with their details.
+- [ ] **Deputy Warden 3:** open **Students**. The student is **not** there, because it is a different block.
+- [ ] **Deputy Warden 1:** press **Reject**, type a reason and send it.
+- [ ] **New student:** press **Refresh**. The reason is shown above the form. Correct something and press **Send Again**. No new code is needed.
+- [ ] **Deputy Warden 1:** press **Refresh**, then **Correct Details**, change the room number and save. Then press **Approve**.
+- [ ] **New student:** press **Refresh**. The normal dashboard opens and **New Request** works.
+- [ ] **Deputy Warden 1:** under **Correct a Student's Details**, find `TEST001`. Now try `TEST003`. It isn't found, because that student is in another block.
+
+### Test G: access code limits
+
+- [ ] **Deputy Warden 1:** try a code for 25 hours, then one for 51 students. The app refuses both.
+- [ ] **Deputy Warden 1:** press **Stop** on a code. It moves to **Finished**, and a new student can no longer use it.
+- [ ] **Chief Warden:** there is no **Students** page in the menu.
+- [ ] **Admin:** open **Students**, then **Access Codes**. Every code is listed, with who created it. Create one for **All blocks** with the number of students left empty.
+- [ ] **Admin:** open **Settings**, change a limit under **Access Codes** and press **Save Limits**. The new limit applies to the next code.
+
+### Test H: importing students from Excel (Admin)
+
+- [ ] Open **Students**, then **Import from Excel**, and press **Download the template**.
+- [ ] Fill in two students. Give them college emails ending in `@sritcbe.ac.in`, and use the blocks, floors and classes on the **Help** sheet. Add a third with a class that doesn't exist.
+- [ ] Choose the file and press **Check File**. Two students are **Ready**. The third is in red with the reason. Nothing is saved yet.
+- [ ] Press **Import 2 Students**. Both appear under **Imported, Not Signed In Yet**.
+- [ ] In an Incognito window, press **Sign in with Google** on the login page, then **Add new account**, and use one of the two emails. The student gets in without a code or approval, and **My Profile** shows the details from the file.
+
+### Test I: signing in with a personal email
+
+- [ ] **Student 1:** open **My Profile**. Under **Personal Email**, save a made-up address such as `one@gmail.com`.
+- [ ] In an Incognito window, press **Sign in with Google** and use that address. The app refuses it, because it isn't confirmed yet.
+- [ ] **Student 1:** press **Confirm with Google** and choose the same address. It says **Confirmed**.
+- [ ] In the Incognito window, try again. Student 1's dashboard opens.
+
+## 6. If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `'npm' is not recognized` | Node.js isn't installed, or the computer wasn't restarted |
+| `no longer supports Java version before 25` | Install Java 25 or newer, then restart |
+| `java` is not recognized, or "Could not spawn java" | Install Java, then restart |
+| `Port 9099 is not open` or `Port 3000 is in use` | The app is already running in another window. Close it, or restart the computer |
+| `self-signed certificate` or `unable to verify` | The college firewall is blocking the download. Run `set NODE_OPTIONS=--use-system-ca` and try again in the same window, or use another internet connection |
+| The login says "Invalid login or password" | Check the capital **O** and **L** and the two dashes in `Outpass-Local-26` |
+| "Your time to fill in this form has run out" | Each student has 30 minutes to finish the form. Create a new code and start again |
+| "Waiting for approval" doesn't go away | A deputy warden of that block, or the admin, must approve the student. Then press **Refresh** |
+| You are asked to draw a signature | That is normal for Student 3 and for new students |
+
+## 7. Reporting a problem
+
+Please note these five things:
+
+1. Which account you were using
+2. Which page you were on
+3. What you pressed
+4. What happened, and what you expected
+5. A screenshot (**Windows + Shift + S**)
+
+## Please don't
+
+- **Don't run `npm run seed:demo`.** That older command adds demo accounts to the **real** Firebase project.
+- **Don't use `npm run dev` for testing.** It connects to the **real** data.
+- **Don't share the `.env.local` file** or any file with `firebase-adminsdk` in its name. They are the keys to the real data.

@@ -2,9 +2,10 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUser, sendPushToUsers } from "@/lib/notifications";
+import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { EXTENSION_CUTOFF_HOURS, extensionRequestDeadline } from "@/lib/outpass/extension";
+import { formatDateTime } from "@/lib/formatDate";
 import type { AcademicYear, ExtensionRequest, Outpass, UserProfile } from "@/lib/types";
 
 // Lets a student push back an already-issued pass's return time (e.g. an
@@ -83,6 +84,7 @@ export async function requestExtension(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this request.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const now = new Date().toISOString();
     const extensionRequest: ExtensionRequest = {
@@ -97,20 +99,20 @@ export async function requestExtension(
       updatedAt: now,
     });
 
-    const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
+    const deputyWardenUids = await getWardenUidsFor(place, "deputy_warden");
     if (deputyWardenUids.length > 0) {
-      await sendPushToUsers(deputyWardenUids, {
+      await notifyUsers(deputyWardenUids, {
         title: "Extension requested",
         body: `${outpass.studentSnapshot.name} (${outpass.passCode}) requested more time.`,
         data: { url: "/warden/dashboard" },
       });
     }
-    const chiefWardenUids = await getWardenUidsFor(hostelId, year, "chief_warden");
+    const chiefWardenUids = await getWardenUidsFor(place, "chief_warden");
     if (chiefWardenUids.length > 0) {
-      await sendPushToUsers(chiefWardenUids, {
+      await notifyUsers(chiefWardenUids, {
         title: "Extension requested (FYI)",
         body: `${outpass.studentSnapshot.name} (${outpass.passCode}) requested more time — deputy warden will decide.`,
-        data: { url: `/admin/passes/${outpassId}` },
+        data: { url: `/warden/approve/${outpassId}` },
       });
     }
 
@@ -137,16 +139,25 @@ export async function decideExtension(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this request.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
       user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
+      (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel/year.");
+      throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
 
     const now = new Date().toISOString();
     const newEnteringDateTimeExpected = outpass.extensionRequest.newEnteringDateTimeExpected;
+    // The pass may have gone OVERDUE while this request was waiting. Extra
+    // time puts it back to simply OUT. Written directly rather than allowed
+    // in stateMachine.ts, where it would also let the gate record a second
+    // exit on an overdue pass.
+    const noLongerOverdue =
+      decision === "approved" &&
+      outpass.status === "OVERDUE" &&
+      Date.parse(newEnteringDateTimeExpected) > Date.now();
 
     await adminDb
       .collection("outpasses")
@@ -159,24 +170,25 @@ export async function decideExtension(
           decidedAt: now,
         },
         ...(decision === "approved" ? { enteringDateTimeExpected: newEnteringDateTimeExpected } : {}),
+        ...(noLongerOverdue ? { status: "OUT" } : {}),
         updatedAt: now,
       });
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: decision === "approved" ? "Extension approved" : "Extension declined",
       body:
         decision === "approved"
-          ? `Your new expected return time is ${newEnteringDateTimeExpected}.`
+          ? `Your new expected return time is ${formatDateTime(newEnteringDateTimeExpected)}.`
           : "Your extension request was declined.",
       data: { url: `/student/pass/${outpassId}` },
     });
 
-    const chiefWardenUids = await getWardenUidsFor(hostelId, year, "chief_warden");
+    const chiefWardenUids = await getWardenUidsFor(place, "chief_warden");
     if (chiefWardenUids.length > 0) {
-      await sendPushToUsers(chiefWardenUids, {
+      await notifyUsers(chiefWardenUids, {
         title: `Extension ${decision}`,
         body: `${outpass.studentSnapshot.name}'s (${outpass.passCode}) extension request was ${decision} by the deputy warden.`,
-        data: { url: `/admin/passes/${outpassId}` },
+        data: { url: `/warden/approve/${outpassId}` },
       });
     }
 

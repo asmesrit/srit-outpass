@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { OutpassPdfDocument } from "@/lib/pdf/OutpassPdfDocument";
+import { withSignatureImages } from "@/lib/signatures";
 import type { Outpass, OutpassStatus } from "@/lib/types";
 
 // @react-pdf/renderer needs Node.js APIs (streams, fonts) that don't exist on
@@ -53,10 +54,13 @@ export async function GET(
     return NextResponse.json({ error: "Pass not yet issued" }, { status: 400 });
   }
 
-  const qrDataUrl = await QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 });
+  const [qrDataUrl, printable] = await Promise.all([
+    QRCode.toDataURL(outpass.passCode, { margin: 1, width: 160 }),
+    withSignatureImages(outpass),
+  ]);
 
   const stream = await renderToStream(
-    createElement(OutpassPdfDocument, { outpass, qrDataUrl }) as unknown as ReactElement<DocumentProps>
+    createElement(OutpassPdfDocument, { outpass: printable, qrDataUrl }) as unknown as ReactElement<DocumentProps>
   );
 
   return new NextResponse(stream as unknown as ReadableStream, {

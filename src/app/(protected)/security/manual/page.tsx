@@ -1,28 +1,20 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { getRecentGatePasses } from "@/lib/outpass/livePasses";
 import { getTodaysOutpasses } from "@/lib/security/todayRoster";
-import type { Outpass } from "@/lib/types";
 import { GateScanForm } from "./GateScanForm";
 
 export default async function SecurityManualGatePage() {
   await requireRole(["security"]);
 
-  const [snap, todaysPasses] = await Promise.all([
-    adminDb
-      .collection("outpasses")
-      .where("status", "in", ["OUT", "RETURNED"])
-      .orderBy("updatedAt", "desc")
-      .limit(20)
-      .get(),
+  const [recent, todaysPasses] = await Promise.all([
+    getRecentGatePasses(),
     getTodaysOutpasses(),
   ]);
-
-  const recent = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">

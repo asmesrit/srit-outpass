@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type { Outpass } from "@/lib/types";
 import { MarkPrintedButton } from "./MarkPrintedButton";
@@ -13,6 +14,7 @@ export default async function PrintShopQueuePage() {
   const snap = await adminDb
     .collection("outpasses")
     .where("printRequest.status", "==", "requested")
+    .select(...PASS_LIST_FIELDS)
     .get();
 
   const requests = snap.docs

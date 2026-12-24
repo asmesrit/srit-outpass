@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 // Chrome/Edge/Android fire `beforeinstallprompt` and give us a `prompt()`
 // method; Safari (iOS/macOS) never fires it at all, so "can we show a
@@ -25,6 +25,10 @@ function isIOS(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) && !("MSStream" in window);
 }
 
+// These never change while a page is open, so there is nothing to subscribe to.
+const neverChanges = () => () => {};
+const falseOnServer = () => false;
+
 export function useInstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   // "installed" is deliberately re-derived live on every page load from
@@ -36,14 +40,11 @@ export function useInstallPrompt() {
   // would otherwise reflect display-mode: standalone (which only applies
   // once launched from the home screen icon, not in the tab where Install
   // was clicked).
-  const [standalone, setStandalone] = useState(false);
+  const standalone = useSyncExternalStore(neverChanges, isStandalone, falseOnServer);
   const [justInstalled, setJustInstalled] = useState(false);
-  const [ios, setIos] = useState(false);
+  const ios = useSyncExternalStore(neverChanges, isIOS, falseOnServer);
 
   useEffect(() => {
-    setStandalone(isStandalone());
-    setIos(isIOS());
-
     function handleBeforeInstallPrompt(e: Event) {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);

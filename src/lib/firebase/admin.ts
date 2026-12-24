@@ -3,7 +3,6 @@ import "server-only";
 import { type App, cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
 
 // Server-only Firebase Admin SDK bootstrap. Importing this from a client
 // component will fail the build (enforced by the `server-only` package) —
@@ -17,15 +16,23 @@ import { getMessaging } from "firebase-admin/messaging";
 // handed an incomplete object. Without a real key, the admin app
 // initializes with no credentials and simply can't authenticate until one
 // is provided at runtime.
+//
+// `npm run local` (see LOCAL_TESTING.md) sets the emulator addresses, which
+// firebase-admin follows by itself; the emulators need a project id, not a key.
 const serviceAccount = process.env.FIREBASE_ADMIN_SA_KEY
   ? JSON.parse(process.env.FIREBASE_ADMIN_SA_KEY)
   : null;
+const usesEmulators = Boolean(process.env.FIREBASE_AUTH_EMULATOR_HOST);
 
 const app: App =
   getApps().length > 0
     ? getApps()[0]!
     : initializeApp(
-        serviceAccount ? { credential: cert(serviceAccount) } : {}
+        usesEmulators
+          ? { projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID }
+          : serviceAccount
+            ? { credential: cert(serviceAccount) }
+            : {}
       );
 
 export const adminAuth = getAuth(app);
@@ -35,7 +42,6 @@ export const adminAuth = getAuth(app);
 // omitting this second argument causes every read/write to fail with
 // NOT_FOUND. Must match src/lib/firebase/client.ts.
 export const adminDb = getFirestore(app, "default");
-export const adminMessaging = getMessaging(app);
 // No adminStorage export: Firebase Storage now requires the Blaze plan even
 // for its free-tier quota, which this project avoids (see saveSignature.ts —
 // e-signatures are stored as base64 data URLs directly in Firestore instead).

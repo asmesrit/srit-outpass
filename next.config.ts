@@ -76,8 +76,10 @@ const withPWA = withPWAInit({
         // which falls back to a cached response (for up to 24h) if a slow
         // cold-start PDF render exceeds that — serving a stale/outdated
         // pass PDF is worse than a failed request here, so this route
-        // always hits the network, never the cache.
-        urlPattern: /\/api\/pdf\/.*/,
+        // always hits the network, never the cache. The same goes for the
+        // change marker (a cached answer would hide new changes) and for
+        // signatures (which must not outlive the session on a shared phone).
+        urlPattern: /\/api\/(pdf\/|signature\/|changes).*/,
         handler: "NetworkOnly",
       },
     ],

@@ -26,7 +26,8 @@ import type { UserProfile, UserRole } from "@/lib/types";
  * Reads the `session` cookie, verifies it against Firebase Admin, and
  * returns the matching `users/{uid}` Firestore document typed as
  * `UserProfile`. Returns `null` if there is no session cookie, the cookie is
- * invalid/expired/revoked, or the Firestore user document doesn't exist.
+ * invalid/expired/revoked, the Firestore user document doesn't exist, or an
+ * admin has switched the account to Inactive.
  * Never throws — safe to call unconditionally at the top of any Server
  * Component.
  */
@@ -50,7 +51,9 @@ export const getCurrentUser = cache(async (): Promise<UserProfile | null> => {
     const snapshot = await adminDb.collection("users").doc(decoded.uid).get();
     if (!snapshot.exists) return null;
 
-    return snapshot.data() as UserProfile;
+    const profile = snapshot.data() as UserProfile;
+    if (profile.active === false) return null;
+    return profile;
   } catch {
     // Expired/invalid/revoked cookie, or any other verification failure —
     // treat exactly like "not logged in" rather than letting this throw

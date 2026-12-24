@@ -2,16 +2,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { SectionHeader } from "@/components/SectionHeader";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
+import { ApprovalNotice } from "./ApprovalNotice";
 
 export default async function StudentDashboardPage() {
   const user = await requireRole(["student"]);
 
+  if (user.approval) return <ApprovalNotice user={user} />;
   if (!user.signatureUrl) {
     redirect("/account/signature");
   }
@@ -21,6 +24,7 @@ export default async function StudentDashboardPage() {
     .where("studentId", "==", user.uid)
     .orderBy("createdAt", "desc")
     .limit(10)
+    .select(...PASS_LIST_FIELDS)
     .get();
 
   const recent = snap.docs.map((d) => ({ ...(d.data() as Outpass), id: d.id }));

@@ -40,14 +40,21 @@ export async function POST(request: NextRequest) {
   try {
     const decoded = await adminAuth.verifyIdToken(idToken);
 
-    const sessionCookie = await adminAuth.createSessionCookie(idToken, {
-      expiresIn: SESSION_EXPIRES_IN_MS,
-    });
-
     const userSnapshot = await adminDb
       .collection("users")
       .doc(decoded.uid)
       .get();
+
+    if (userSnapshot.data()?.active === false) {
+      return NextResponse.json(
+        { error: "Your account is inactive. Please contact the admin." },
+        { status: 403 }
+      );
+    }
+
+    const sessionCookie = await adminAuth.createSessionCookie(idToken, {
+      expiresIn: SESSION_EXPIRES_IN_MS,
+    });
 
     const roles = (userSnapshot.data()?.roles as UserRole[] | undefined) ?? null;
 

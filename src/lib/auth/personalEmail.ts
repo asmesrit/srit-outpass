@@ -1,27 +1,28 @@
 "use server";
 
-import { z } from "zod";
+import { toActionResult, type ActionResult } from "@/lib/admin/result";
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
-
-const personalEmailSchema = z.string().trim().toLowerCase().email("Enter a valid email address");
-
-export type SetPersonalEmailResult =
-  | { ok: true; email: string }
-  | { ok: false; error: string };
+import {
+  PERSONAL_EMAIL_TAKEN,
+  isLoginEmailOfAnother,
+  personalEmailRef,
+  preparePersonalEmail,
+} from "@/lib/auth/studentRecords";
+import { removeSpareGoogleUser } from "@/lib/auth/spareGoogleUser";
+import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { personalEmailSchema } from "@/lib/studentDetails";
+import type { UserProfile } from "@/lib/types";
 
 /**
  * Lets the signed-in user register a personal email as an alternate login
  * identifier (alongside their register number / institutional email /
- * username) — useful for students whose college email isn't issued yet, or
- * who just prefer it. Mirrors src/lib/auth/username.ts exactly: uniqueness
- * is enforced via a `personalEmails/{email}` reservation doc checked and
- * written inside a transaction, since Firestore has no native unique-field
- * constraint. This does NOT create a second Firebase Auth credential — it's
- * just another identifier that resolveLoginEmail() resolves back to the
- * account's real sign-in email, same as a username does.
+ * username). Uniqueness is enforced via a `personalEmails/{email}` reservation
+ * doc, since Firestore has no native unique-field constraint. With a password
+ * it works at once, because resolveLoginEmail() resolves it to the account's
+ * real sign-in email. For Google sign-in, a student first has to confirm that
+ * the address is theirs: see confirmPersonalEmail below.
  */
-export async function setPersonalEmail(rawEmail: string): Promise<SetPersonalEmailResult> {
+export async function setPersonalEmail(rawEmail: string): Promise<ActionResult<{ email: string }>> {
   const user = await requireRole([
     "student",
     "tutor",
@@ -32,38 +33,61 @@ export async function setPersonalEmail(rawEmail: string): Promise<SetPersonalEma
     "admin",
   ]);
 
-  const parsed = personalEmailSchema.safeParse(rawEmail);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid email." };
-  }
-  const email = parsed.data;
-
   try {
+    const email = personalEmailSchema.parse(rawEmail);
+    if (!email) throw new Error("Enter a valid personal email");
+    if (await isLoginEmailOfAnother(email, user.uid)) throw new Error(PERSONAL_EMAIL_TAKEN);
+
+    const userRef = adminDb.collection("users").doc(user.uid);
     await adminDb.runTransaction(async (tx) => {
-      const newRef = adminDb.collection("personalEmails").doc(email);
-      const newSnap = await tx.get(newRef);
-
-      if (newSnap.exists && newSnap.data()?.uid !== user.uid) {
-        throw new Error("TAKEN");
-      }
-
-      const userRef = adminDb.collection("users").doc(user.uid);
-      const userSnap = await tx.get(userRef);
-      const previousEmail = userSnap.data()?.personalEmail as string | undefined;
-
-      if (previousEmail && previousEmail !== email) {
-        tx.delete(adminDb.collection("personalEmails").doc(previousEmail));
-      }
-
-      tx.set(newRef, { uid: user.uid });
+      const previous = ((await tx.get(userRef)).data() as UserProfile).personalEmail;
+      const reserveEmail = await preparePersonalEmail(tx, user.uid, email, previous);
       tx.update(userRef, { personalEmail: email });
+      reserveEmail();
     });
+    return { ok: true, email };
   } catch (err) {
-    if (err instanceof Error && err.message === "TAKEN") {
-      return { ok: false, error: "That email is already registered to another account." };
-    }
-    return { ok: false, error: "Failed to save email. Please try again." };
+    return toActionResult(err);
   }
+}
 
-  return { ok: true, email };
+/**
+ * Confirms the signed-in student's personal email. `idToken` comes from signing
+ * in to that Google account in a separate window, which proves it is theirs.
+ * From then on "Sign in with Google" accepts it (src/lib/auth/firstSignIn.ts).
+ */
+export async function confirmPersonalEmail(idToken: string): Promise<ActionResult> {
+  const user = await requireRole(["student"]);
+  try {
+    let token;
+    try {
+      token = await adminAuth.verifyIdToken(idToken);
+    } catch {
+      throw new Error("The Google window has expired. Please try again.");
+    }
+    if (token.firebase.sign_in_provider !== "google.com" || token.email_verified !== true) {
+      throw new Error("Please choose a Google account.");
+    }
+    const chosen = (token.email ?? "").toLowerCase();
+    if (!user.personalEmail) throw new Error("Save your personal email first.");
+    if (chosen !== user.personalEmail) {
+      if (token.uid !== user.uid) await removeSpareGoogleUser(token);
+      throw new Error(
+        `You chose ${chosen}. Choose ${user.personalEmail}, or change your personal email first.`
+      );
+    }
+
+    const ref = personalEmailRef(chosen);
+    await adminDb.runTransaction(async (tx) => {
+      // It may have been changed by a deputy warden in the meantime.
+      if ((await tx.get(ref)).data()?.uid !== user.uid) {
+        throw new Error("Your personal email has changed. Refresh the page and try again.");
+      }
+      tx.set(ref, { uid: user.uid, confirmed: true });
+    });
+    await removeSpareGoogleUser(token);
+    return { ok: true };
+  } catch (err) {
+    return toActionResult(err);
+  }
 }

@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 
 const DISMISSED_KEY = "srit-outpass-install-dismissed";
+
+const neverChanges = () => () => {};
+const wasDismissed = () => localStorage.getItem(DISMISSED_KEY) === "1";
+const hiddenOnServer = () => true; // hidden until localStorage can be read, to avoid a flash
 
 /** First-run banner shown at the top of every signed-in page until the app
  * is installed (or the user dismisses it) — after that, installing is still
@@ -11,19 +15,16 @@ const DISMISSED_KEY = "srit-outpass-install-dismissed";
  * visit. */
 export function InstallBanner() {
   const { installed, ios, canPromptInstall, promptInstall } = useInstallPrompt();
-  const [dismissed, setDismissed] = useState(true); // default hidden until we check localStorage, to avoid a flash
+  const dismissedBefore = useSyncExternalStore(neverChanges, wasDismissed, hiddenOnServer);
+  const [dismissedNow, setDismissedNow] = useState(false);
   const [installing, setInstalling] = useState(false);
 
-  useEffect(() => {
-    setDismissed(localStorage.getItem(DISMISSED_KEY) === "1");
-  }, []);
-
-  if (installed || dismissed) return null;
+  if (installed || dismissedBefore || dismissedNow) return null;
   if (!canPromptInstall && !ios) return null; // nothing we can offer on this browser
 
   function dismiss() {
     localStorage.setItem(DISMISSED_KEY, "1");
-    setDismissed(true);
+    setDismissedNow(true);
   }
 
   async function handleInstall() {

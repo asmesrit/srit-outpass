@@ -2,7 +2,8 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUser, sendPushToUsers } from "@/lib/notifications";
+import { notifyUser, notifyUsers } from "@/lib/notifications";
+import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
 import type { AcademicYear, GateScan, Outpass, OutpassStatus } from "@/lib/types";
@@ -17,6 +18,7 @@ function friendlyGateError(currentStatus: OutpassStatus, direction: GateDirectio
   if (direction === "exit") {
     switch (currentStatus) {
       case "OUT":
+      case "OVERDUE":
         return "This pass is already marked as out.";
       case "RETURNED":
       case "CLOSED_COMPLETED":
@@ -115,8 +117,15 @@ export async function recordGateScan(
       updatedAt: now,
     });
   } else {
+    // An on-time return finishes the pass here. A late one stays RETURNED
+    // until the student explains it (submitLateReturnReason closes it).
+    const isLate = isUnresolvedLateReturn({
+      ...outpass,
+      status: "RETURNED",
+      enteringDateTimeActual: now,
+    });
     await ref.update({
-      status: targetStatus,
+      status: (isLate ? "RETURNED" : "CLOSED_COMPLETED") satisfies OutpassStatus,
       gateEntryScan: scan,
       enteringDateTimeActual: now,
       updatedAt: now,
@@ -126,7 +135,7 @@ export async function recordGateScan(
   // Notify the student and, if findable, their tutor. Notification failures
   // must never block the gate scan itself.
   try {
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: direction === "exit" ? "Exit recorded" : "Return recorded",
       body:
         direction === "exit"
@@ -145,7 +154,7 @@ export async function recordGateScan(
       const year = (studentData?.year ?? outpass.studentSnapshot.year) as AcademicYear;
       const tutorUids = className ? await getTutorUidsForClass(className, year) : [];
       if (tutorUids.length > 0) {
-        await sendPushToUsers(tutorUids, {
+        await notifyUsers(tutorUids, {
           title: direction === "exit" ? "Student exited" : "Student returned",
           body: `${outpass.studentSnapshot.name} (${outpass.passCode}) ${
             direction === "exit" ? "has left the hostel" : "has returned to the hostel"

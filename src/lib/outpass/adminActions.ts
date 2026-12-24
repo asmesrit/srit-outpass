@@ -2,8 +2,9 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUser } from "@/lib/notifications";
+import { notifyUser } from "@/lib/notifications";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { signatureForSigning } from "@/lib/signatures";
 import type { ApprovalRecord, Outpass } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -59,7 +60,7 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
       by: user.uid,
       at: now,
       decision: "approved",
-      signatureUrl: user.signatureUrl,
+      signatureUrl: await signatureForSigning(user),
     };
 
     const updates: Record<string, unknown> = {
@@ -92,7 +93,7 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
 
     await ref.update(updates);
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: "Outpass approved!",
       body: "Your outpass was approved by the admin. Download your pass.",
       data: { url: "/student" },

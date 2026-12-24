@@ -11,7 +11,6 @@ export function ProfileForm({ user }: { user: UserProfile }) {
   const [phone, setPhone] = useState(user.phone);
   const [parentPhone, setParentPhone] = useState(user.parentPhone ?? "");
   const [roomNo, setRoomNo] = useState(user.roomNo ?? "");
-  const [floor, setFloor] = useState(user.floor ?? "");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -22,7 +21,7 @@ export function ProfileForm({ user }: { user: UserProfile }) {
     setSaving(true);
     setMessage(null);
     try {
-      const result = await updateOwnProfile({ name, phone, parentPhone, roomNo, floor });
+      const result = await updateOwnProfile({ name, phone, parentPhone, roomNo });
       if (result.ok) {
         setMessage({ type: "success", text: "Profile updated." });
         router.refresh();
@@ -60,13 +59,10 @@ export function ProfileForm({ user }: { user: UserProfile }) {
           <div className="border-t border-surface-border pt-4">
             <p className="text-sm font-semibold text-text-primary">Hostel Details</p>
             <p className="text-xs text-text-secondary">
-              Keep these current — they're printed on your outpass and used by the gate desk.
+              Keep these current — they&apos;re printed on your outpass and used by the gate desk.
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Room Number" id="roomNo" value={roomNo} onChange={setRoomNo} />
-            <Field label="Floor" id="floor" value={floor} onChange={setFloor} />
-          </div>
+          <Field label="Room Number" id="roomNo" value={roomNo} onChange={setRoomNo} />
           <Field
             label="Parent / Guardian Mobile Number"
             id="parentPhone"

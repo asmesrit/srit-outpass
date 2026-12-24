@@ -9,7 +9,6 @@ import { saveSignature } from "@/lib/outpass/saveSignature";
 import type { UserRole } from "@/lib/types";
 
 interface SignatureCaptureProps {
-  uid: string;
   roles: UserRole[];
   initialSignatureUrl: string | null;
 }
@@ -21,7 +20,6 @@ interface SignatureCaptureProps {
  * "Continue" button that routes to the signed-in user's role home page.
  */
 export function SignatureCapture({
-  uid,
   roles,
   initialSignatureUrl,
 }: SignatureCaptureProps) {
@@ -34,7 +32,7 @@ export function SignatureCapture({
     setError(null);
     setSaving(true);
     try {
-      const result = await saveSignature({ uid, dataUrl });
+      const result = await saveSignature({ dataUrl });
       if (!result.ok) {
         setError(result.error);
         return;

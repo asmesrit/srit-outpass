@@ -11,6 +11,8 @@ const STAGE_LABELS: Record<string, string> = {
   CHIEF_WARDEN_APPROVED: "Awaiting pass issue",
   PASS_ISSUED: "Pass issued",
   OUT: "Currently out",
+  OVERDUE: "Overdue, not back yet",
+  RETURNED: "Returned late, reason pending",
 };
 
 function StatCard({ label, value, tone }: { label: string; value: number; tone?: "danger" }) {
@@ -30,7 +32,7 @@ export default async function AdminInsightsPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
-      <AutoRefresh intervalMs={20000} />
+      <AutoRefresh intervalMs={5 * 60 * 1000} />
       <h1 className="text-2xl font-semibold text-text-primary">Insights</h1>
       <p className="mt-1 text-sm text-text-secondary">
         An overview of outpass activity across the hostels.

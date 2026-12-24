@@ -2,7 +2,7 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUser } from "@/lib/notifications";
+import { notifyUser } from "@/lib/notifications";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import type { Outpass } from "@/lib/types";
 
@@ -54,7 +54,7 @@ export async function markPrinted(outpassId: string): Promise<ActionResult> {
       updatedAt: now,
     });
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: "Pass printed",
       body: `Your pass (${outpass.passCode}) has been printed — come collect it.`,
       data: { url: `/student/pass/${outpass.id}` },

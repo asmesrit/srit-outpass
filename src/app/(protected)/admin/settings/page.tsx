@@ -1,7 +1,11 @@
 import { requireRole } from "@/lib/auth/session";
+import { getStorageSummary } from "@/lib/admin/storage";
+import { getCodeLimits } from "@/lib/auth/accessCodeStore";
 import { adminDb } from "@/lib/firebase/admin";
 import type { AppSettings } from "@/lib/types";
+import { CodeLimitsForm } from "./CodeLimitsForm";
 import { SettingsForm } from "./SettingsForm";
+import { StorageSection } from "./StorageSection";
 
 const DEFAULT_SETTINGS: AppSettings = {
   currentPhase: 1,
@@ -12,7 +16,11 @@ const DEFAULT_SETTINGS: AppSettings = {
 export default async function AdminSettingsPage() {
   await requireRole(["admin"]);
 
-  const snap = await adminDb.collection("config").doc("appSettings").get();
+  const [snap, storage, codeLimits] = await Promise.all([
+    adminDb.collection("config").doc("appSettings").get(),
+    getStorageSummary(),
+    getCodeLimits(),
+  ]);
   const settings: AppSettings = snap.exists
     ? ({ ...DEFAULT_SETTINGS, ...snap.data() } as AppSettings)
     : DEFAULT_SETTINGS;
@@ -28,6 +36,22 @@ export default async function AdminSettingsPage() {
       <div className="mt-6">
         <SettingsForm initial={settings} />
       </div>
+
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold text-text-primary">Access Codes</h2>
+        <p className="mt-1 text-sm text-text-secondary">
+          Limits for the codes that let new students sign up. A change applies to codes created
+          afterwards.
+        </p>
+        <div className="mt-4">
+          <CodeLimitsForm initial={codeLimits} />
+        </div>
+      </section>
+
+      <StorageSection
+        summary={storage}
+        usageUrl={`https://console.firebase.google.com/project/${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}/usage`}
+      />
     </div>
   );
 }

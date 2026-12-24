@@ -1,5 +1,6 @@
-"use server";
+import "server-only";
 
+import type { DecodedIdToken } from "firebase-admin/auth";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import type { StaffInvite } from "@/lib/types";
 
@@ -9,39 +10,17 @@ import type { StaffInvite } from "@/lib/types";
 // first time that email signs in with Google and has no `users/{uid}`
 // profile yet, `provisionStaffFromInvite` looks up a matching invite and
 // auto-creates their profile + custom claim from it, then consumes
-// (deletes) the invite. If there's no matching invite, this is a no-op —
-// the caller falls through to the normal student-signup path.
+// (deletes) the invite.
 
-export type ProvisionStaffResult =
-  | { ok: true; provisioned: boolean }
-  | { ok: false; error: string };
-
-export async function provisionStaffFromInvite(
-  idToken: string
-): Promise<ProvisionStaffResult> {
-  let decoded;
-  try {
-    decoded = await adminAuth.verifyIdToken(idToken);
-  } catch {
-    return { ok: false, error: "Your sign-in session expired. Please try again." };
-  }
-
-  const existing = await adminDb.collection("users").doc(decoded.uid).get();
-  if (existing.exists) {
-    // Already has a profile (staff or student) — nothing to provision.
-    return { ok: true, provisioned: false };
-  }
-
+/** Makes the account of invited staff who have no profile yet. False if there is no invite. */
+export async function provisionStaffFromInvite(decoded: DecodedIdToken): Promise<boolean> {
   const email = (decoded.email ?? "").toLowerCase();
-  if (!email) {
-    return { ok: false, error: "No email on this Google account." };
-  }
+  // Without a verified address, anyone could claim someone else's invite.
+  if (!email || decoded.email_verified !== true) return false;
 
   const inviteRef = adminDb.collection("staffInvites").doc(email);
   const inviteSnap = await inviteRef.get();
-  if (!inviteSnap.exists) {
-    return { ok: false, error: "No invite found for this email." };
-  }
+  if (!inviteSnap.exists) return false;
 
   const invite = inviteSnap.data() as StaffInvite;
   const now = new Date().toISOString();
@@ -77,5 +56,5 @@ export async function provisionStaffFromInvite(
 
   await inviteRef.delete();
 
-  return { ok: true, provisioned: true };
+  return true;
 }

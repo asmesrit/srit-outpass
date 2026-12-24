@@ -9,6 +9,22 @@ export interface SignaturePadProps {
   saving?: boolean;
 }
 
+// Phones draw at up to three times the visible size. Nothing displays a
+// signature that large, so save a smaller copy to keep the database small.
+const SAVED_WIDTH = 500;
+
+function toSmallPng(source: HTMLCanvasElement): string {
+  const scale = Math.min(1, SAVED_WIDTH / source.width);
+  const copy = document.createElement("canvas");
+  copy.width = Math.round(source.width * scale);
+  copy.height = Math.round(source.height * scale);
+  const context = copy.getContext("2d");
+  if (!context) return source.toDataURL("image/png");
+  context.imageSmoothingQuality = "high";
+  context.drawImage(source, 0, 0, copy.width, copy.height);
+  return copy.toDataURL("image/png");
+}
+
 /**
  * Wraps `react-signature-canvas`. If `initialSignatureUrl` is provided,
  * shows that existing signature image with a "Redraw" button that reveals
@@ -39,8 +55,7 @@ export function SignaturePad({
     // project's webpack build (throws "v is not a function" at runtime in
     // production). Every place a signature is displayed already sizes it
     // with object-contain, so the untrimmed whitespace margin is harmless.
-    const dataUrl = canvas.toDataURL("image/png");
-    await onSave(dataUrl);
+    await onSave(toSmallPng(canvas.getCanvas()));
   }
 
   if (!isDrawing && initialSignatureUrl) {

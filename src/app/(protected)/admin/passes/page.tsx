@@ -3,8 +3,10 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { PageLinks } from "@/components/PageLinks";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import type { Outpass, OutpassStatus } from "@/lib/types";
 
 const STATUS_FILTERS: { value: OutpassStatus | "all"; label: string }[] = [
@@ -17,28 +19,38 @@ const STATUS_FILTERS: { value: OutpassStatus | "all"; label: string }[] = [
   { value: "PASS_ISSUED", label: "Pass Issued" },
   { value: "OUT", label: "Out" },
   { value: "OVERDUE", label: "Overdue" },
+  { value: "CLOSED_COMPLETED", label: "Completed" },
 ];
+
+const PER_PAGE = 25;
 
 export default async function AdminPassesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>;
+  searchParams: Promise<{ status?: string; before?: string }>;
 }) {
   await requireRole(["admin"]);
-  const { status } = await searchParams;
+  const { status, before } = await searchParams;
   const activeFilter = (status as OutpassStatus | undefined) ?? "all";
 
-  const base = adminDb.collection("outpasses");
-  const query =
+  const passes = adminDb.collection("outpasses");
+  let query =
     activeFilter === "all"
-      ? base.orderBy("updatedAt", "desc").limit(200)
-      : base.where("status", "==", activeFilter).orderBy("updatedAt", "desc").limit(200);
-  const snap = await query.get();
-  const outpasses = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Outpass);
+      ? passes.orderBy("updatedAt", "desc")
+      : passes.where("status", "==", activeFilter).orderBy("updatedAt", "desc");
+  if (before) query = query.startAfter(before);
+  // One extra shows whether there is another page.
+  const snap = await query.limit(PER_PAGE + 1).select(...PASS_LIST_FIELDS).get();
+  const outpasses = snap.docs
+    .slice(0, PER_PAGE)
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as Outpass);
+  const hasOlder = snap.docs.length > PER_PAGE;
+
+  const firstHref = activeFilter === "all" ? "/admin/passes" : `/admin/passes?status=${activeFilter}`;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
-      <AutoRefresh />
+      {!before && <AutoRefresh />}
       <h1 className="text-2xl font-semibold text-text-primary">All Passes</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Every outpass across every hostel — open one to act on it directly, in any role.
@@ -90,6 +102,15 @@ export default async function AdminPassesPage({
           ))}
         </ul>
       )}
+
+      <PageLinks
+        firstHref={before ? firstHref : null}
+        nextHref={
+          hasOlder
+            ? `${firstHref}${activeFilter === "all" ? "?" : "&"}before=${encodeURIComponent(outpasses[outpasses.length - 1]!.updatedAt)}`
+            : null
+        }
+      />
     </div>
   );
 }

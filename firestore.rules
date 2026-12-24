@@ -61,12 +61,9 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isOwner(uid) || isStaff();
 
-      // Students may create their own profile doc on first sign-in, but
-      // may not set themselves up as staff or mark themselves active.
-      allow create: if isOwner(uid)
-        && request.resource.data.uid == uid
-        && request.resource.data.roles == ["student"]
-        && request.resource.data.active == false;
+      // Profiles are only created by a Server Action, which checks the
+      // student's access code first.
+      allow create: if false;
 
       // Owner may only ever touch "safe" self-service fields. role/active
       // (and uid) can never be changed by the client — only by a Server
@@ -74,8 +71,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'phone', 'signatureUrl', 'fcmTokens',
-                       'registerNumber', 'className', 'year', 'hostelId',
-                       'roomNo', 'floor', 'parentPhone', 'username']);
+                       'roomNo', 'parentPhone']);
 
       allow delete: if false;
     }
@@ -112,6 +108,14 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // departments/{id}
+    // ---------------------------------------------------------------------
+    match /departments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------------------------------------------
     // wardenAssignments/{id}
     // ---------------------------------------------------------------------
     match /wardenAssignments/{id} {
@@ -139,6 +143,24 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // accessCodes/{code}
+    // Sign-up codes (see src/lib/accessCodes.ts). Only read and written by
+    // Server Actions: anyone who could list these could sign up.
+    // ---------------------------------------------------------------------
+    match /accessCodes/{code} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------------------
+    // studentImports/{email}
+    // Students from the admin's Excel list who haven't signed in yet (see
+    // src/lib/auth/studentImports.ts). Only used by Server Actions.
+    // ---------------------------------------------------------------------
+    match /studentImports/{email} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------------------
     // config/appSettings
     // ---------------------------------------------------------------------
     match /config/{docId} {
@@ -153,11 +175,9 @@ service cloud.firestore {
       allow read: if isSignedIn() &&
         (resource.data.studentId == request.auth.uid || isStaff());
 
-      // Student creates their own outpass request, starting life as DRAFT
-      // or immediately PENDING_SLOT.
-      allow create: if hasRole("student")
-        && request.resource.data.studentId == request.auth.uid
-        && request.resource.data.status in ["DRAFT", "PENDING_SLOT"];
+      // Requests are only created by a Server Action, which checks that the
+      // student has been approved.
+      allow create: if false;
 
       // Updates: gate-keep the sensitive fields (status + gate scans) by
       // role. Any other field edits (e.g. a student editing `reason` while
@@ -172,7 +192,8 @@ service cloud.firestore {
             ["DRAFT", "PENDING_SLOT", "SLOT_ALLOTTED", "CANCELLED"] &&
           !request.resource.data.diff(resource.data).affectedKeys()
              .hasAny(['tutorApproval', 'deputyWardenApproval',
-                      'chiefWardenApproval', 'gateExitScan', 'gateEntryScan'])
+                      'chiefWardenApproval', 'gateExitScan', 'gateEntryScan',
+                      'studentSnapshot'])
         ) ||
 
         // Tutor approval is independent of parent verification (either can

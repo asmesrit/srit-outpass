@@ -2,8 +2,10 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { sendPushToUser, sendPushToUsers } from "@/lib/notifications";
+import { notifyUser, notifyUsers } from "@/lib/notifications";
+import { formatDateTime } from "@/lib/formatDate";
 import { assertTransition } from "@/lib/outpass/stateMachine";
+import { signatureForSigning } from "@/lib/signatures";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { getTutorUidsForClass, isTutorResponsibleFor } from "@/lib/tutor/routing";
 import type {
@@ -86,13 +88,14 @@ export async function allotSlot(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
       user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+      (await isWardenResponsibleFor(user.uid, place, "deputy_warden")) ||
+      (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel/year.");
+      throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
 
     const now = new Date().toISOString();
@@ -104,9 +107,9 @@ export async function allotSlot(
       updatedAt: now,
     });
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: "Verification slot allotted",
-      body: `Your verification slot is ${slotDateTime}`,
+      body: `Your parent verification call is scheduled for ${formatDateTime(slotDateTime)}.`,
       data: { url: "/student" },
     });
 
@@ -140,13 +143,14 @@ export async function markVerified(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
       user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden")) ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+      (await isWardenResponsibleFor(user.uid, place, "deputy_warden")) ||
+      (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel/year.");
+      throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
 
     const now = new Date().toISOString();
@@ -175,14 +179,14 @@ export async function markVerified(
     if (decision === "approved") {
       // Parent verification alone unblocks the deputy warden now — notify
       // them right away, regardless of whether the tutor has signed yet.
-      await sendPushToUser(outpass.studentId, {
+      await notifyUser(outpass.studentId, {
         title: "Parent verified",
         body: "Your parent verification is complete. Awaiting deputy warden approval.",
         data: { url: "/student" },
       });
-      const deputyWardenUids = await getWardenUidsFor(hostelId, year, "deputy_warden");
+      const deputyWardenUids = await getWardenUidsFor(place, "deputy_warden");
       if (deputyWardenUids.length > 0) {
-        await sendPushToUsers(deputyWardenUids, {
+        await notifyUsers(deputyWardenUids, {
           title: "Outpass awaiting your approval",
           body: `${outpass.studentSnapshot.name}'s outpass is awaiting deputy warden approval.`,
           data: { url: "/warden/dashboard" },
@@ -195,7 +199,7 @@ export async function markVerified(
         const className = student.className ?? outpass.studentSnapshot.className;
         const tutorUids = await getTutorUidsForClass(className, year);
         if (tutorUids.length > 0) {
-          await sendPushToUsers(tutorUids, {
+          await notifyUsers(tutorUids, {
             title: "Outpass awaiting your approval",
             body: `${outpass.studentSnapshot.name}'s outpass is awaiting tutor approval.`,
             data: { url: "/tutor/queue" },
@@ -203,7 +207,7 @@ export async function markVerified(
         }
       }
     } else {
-      await sendPushToUser(outpass.studentId, {
+      await notifyUser(outpass.studentId, {
         title: "Parent declined",
         body: "Your parent did not verify this outpass request. It has been closed.",
         data: { url: "/student" },
@@ -272,7 +276,7 @@ export async function approveAsTutor(
       by: user.uid,
       at: now,
       decision,
-      signatureUrl: user.signatureUrl,
+      signatureUrl: await signatureForSigning(user),
     };
 
     const newStatus: OutpassStatus | null = decision === "rejected" ? "CLOSED_REJECTED" : null;
@@ -291,13 +295,13 @@ export async function approveAsTutor(
       });
 
     if (decision === "approved") {
-      await sendPushToUser(outpass.studentId, {
+      await notifyUser(outpass.studentId, {
         title: "Tutor approved",
         body: "Your tutor approved your outpass.",
         data: { url: "/student" },
       });
     } else {
-      await sendPushToUser(outpass.studentId, {
+      await notifyUser(outpass.studentId, {
         title: "Tutor rejected",
         body: "Your tutor rejected your outpass request. It has been closed.",
         data: { url: "/student" },
@@ -328,12 +332,13 @@ export async function approveAsDeputyWarden(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
       user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
+      (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel/year.");
+      throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
 
     if (!user.signatureUrl) {
@@ -347,7 +352,7 @@ export async function approveAsDeputyWarden(
       by: user.uid,
       at: now,
       decision: "approved",
-      signatureUrl: user.signatureUrl,
+      signatureUrl: await signatureForSigning(user),
     };
 
     await adminDb.collection("outpasses").doc(outpassId).update({
@@ -357,15 +362,15 @@ export async function approveAsDeputyWarden(
       ...(remarks ? { deputyWardenRemarks: remarks } : {}),
     });
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: "Deputy warden approved",
       body: "Your outpass was approved by the deputy warden. Awaiting chief warden approval.",
       data: { url: "/student" },
     });
 
-    const chiefWardenUids = await getWardenUidsFor(hostelId, year, "chief_warden");
+    const chiefWardenUids = await getWardenUidsFor(place, "chief_warden");
     if (chiefWardenUids.length > 0) {
-      await sendPushToUsers(chiefWardenUids, {
+      await notifyUsers(chiefWardenUids, {
         title: "Outpass awaiting your approval",
         body: `${outpass.studentSnapshot.name}'s outpass is awaiting chief warden approval.`,
         data: { url: "/warden/dashboard" },
@@ -398,12 +403,13 @@ export async function approveAsChiefWarden(
     if (!hostelId) {
       throw new Error("Student has no assigned hostel; cannot route this outpass.");
     }
+    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
       user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+      (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel/year.");
+      throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
 
     if (!user.signatureUrl) {
@@ -418,7 +424,7 @@ export async function approveAsChiefWarden(
       by: user.uid,
       at: now,
       decision: "approved",
-      signatureUrl: user.signatureUrl,
+      signatureUrl: await signatureForSigning(user),
     };
 
     await adminDb.collection("outpasses").doc(outpassId).update({
@@ -428,7 +434,7 @@ export async function approveAsChiefWarden(
       ...(remarks ? { chiefWardenRemarks: remarks } : {}),
     });
 
-    await sendPushToUser(outpass.studentId, {
+    await notifyUser(outpass.studentId, {
       title: "Outpass approved!",
       body: "Your outpass is approved! Download your pass.",
       data: { url: "/student" },

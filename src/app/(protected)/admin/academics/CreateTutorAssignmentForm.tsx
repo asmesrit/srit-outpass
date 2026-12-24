@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createTutorAssignment } from "@/lib/admin/actions";
-import type { AcademicYear } from "@/lib/types";
+import { createTutorAssignment } from "@/lib/admin/setupActions";
+import { ClassOptions } from "@/components/ClassOptions";
+import type { AcademicYear, Department } from "@/lib/types";
 
 const YEAR_OPTIONS: AcademicYear[] = ["1", "2", "3", "4"];
 
 export function CreateTutorAssignmentForm({
   tutors,
+  departments,
 }: {
   tutors: { uid: string; name: string }[];
+  departments: Department[];
 }) {
   const router = useRouter();
   const [tutorUid, setTutorUid] = useState(tutors[0]?.uid ?? "");
@@ -23,14 +26,14 @@ export function CreateTutorAssignmentForm({
     e.preventDefault();
     setError(null);
 
-    if (!tutorUid || !className.trim()) {
-      setError("Select a tutor and enter a class.");
+    if (!tutorUid || !className) {
+      setError("Select a tutor and a class.");
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const result = await createTutorAssignment({ tutorUid, className: className.trim(), year });
+      const result = await createTutorAssignment({ tutorUid, className, year });
       if (result.ok) {
         setClassName("");
         router.refresh();
@@ -52,6 +55,14 @@ export function CreateTutorAssignmentForm({
     );
   }
 
+  if (!departments.some((d) => d.classes.length > 0)) {
+    return (
+      <p className="rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary shadow-sm">
+        Add a department and its classes above before assigning tutors.
+      </p>
+    );
+  }
+
   return (
     <form
       onSubmit={onSubmit}
@@ -60,6 +71,7 @@ export function CreateTutorAssignmentForm({
       <div>
         <label className="block text-sm font-medium text-text-primary">Tutor</label>
         <select
+          aria-label="Tutor"
           value={tutorUid}
           onChange={(e) => setTutorUid(e.target.value)}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
@@ -74,17 +86,23 @@ export function CreateTutorAssignmentForm({
 
       <div>
         <label className="block text-sm font-medium text-text-primary">Class</label>
-        <input
+        <select
+          aria-label="Class"
           value={className}
           onChange={(e) => setClassName(e.target.value)}
-          placeholder="e.g. III CSE A"
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-        />
+        >
+          <option value="" disabled>
+            Select a class
+          </option>
+          <ClassOptions departments={departments} />
+        </select>
       </div>
 
       <div>
         <label className="block text-sm font-medium text-text-primary">Year</label>
         <select
+          aria-label="Year"
           value={year}
           onChange={(e) => setYear(e.target.value as AcademicYear)}
           className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"

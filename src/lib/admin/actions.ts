@@ -1,17 +1,19 @@
 "use server";
 
 import { z } from "zod";
+import type { Query } from "firebase-admin/firestore";
 import { requireRole } from "@/lib/auth/session";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
+import { toActionResult, type ActionResult } from "@/lib/admin/result";
+import { listDepartments, resolveClass } from "@/lib/departments";
+import { listHostels } from "@/lib/hostels";
+import { syncPassLifecycle } from "@/lib/outpass/lifecycle";
 import type {
-  AcademicYear,
   AppSettings,
-  Hostel,
   OutpassStatus,
   StaffInvite,
   TutorAssignment,
   UserRole,
-  WardenAssignment,
 } from "@/lib/types";
 
 // Every exported action here returns an `{ok:true,...}|{ok:false,error}`
@@ -21,19 +23,6 @@ import type {
 // email already has an account" would otherwise crash the admin UI instead
 // of showing a useful inline message. `requireRole()` is always called
 // OUTSIDE the try/catch so its redirect-to-/login is never swallowed.
-
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- intentional "no extra fields" default
-export type ActionResult<T = {}> = ({ ok: true } & T) | { ok: false; error: string };
-
-function toActionResult(err: unknown): { ok: false; error: string } {
-  if (err instanceof z.ZodError) {
-    return { ok: false, error: err.issues[0]?.message ?? "Invalid input." };
-  }
-  return {
-    ok: false,
-    error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
-  };
-}
 
 // ---------------------------------------------------------------------
 // Staff accounts
@@ -65,6 +54,19 @@ const createStaffAccountSchema = z.object({
   tutorClasses: z.array(tutorClassSchema).optional(),
 });
 
+type TutorClass = z.infer<typeof tutorClassSchema>;
+
+/** Refuses a class that isn't on the admin's list, and fixes its spelling. */
+async function checkTutorClasses(classes: TutorClass[] | undefined): Promise<TutorClass[]> {
+  if (!classes?.length) return [];
+  const departments = await listDepartments();
+  return classes.map((c) => {
+    const className = resolveClass(departments, c.className);
+    if (!className) throw new Error(`"${c.className}" isn't on the class list.`);
+    return { ...c, className };
+  });
+}
+
 export type CreateStaffAccountInput = z.infer<typeof createStaffAccountSchema>;
 
 /**
@@ -83,6 +85,7 @@ export async function createStaffAccount(
   await requireRole(["admin"]);
   try {
     const parsed = createStaffAccountSchema.parse(input);
+    const tutorClasses = await checkTutorClasses(parsed.tutorClasses);
 
     const userRecord = await adminAuth.createUser({
       email: parsed.email,
@@ -107,9 +110,9 @@ export async function createStaffAccount(
         createdAt: new Date().toISOString(),
       });
 
-    if (parsed.roles.includes("tutor") && parsed.tutorClasses?.length) {
+    if (parsed.roles.includes("tutor")) {
       await Promise.all(
-        parsed.tutorClasses.map((c) =>
+        tutorClasses.map((c) =>
           adminDb.collection("tutorAssignments").add({
             tutorUid: userRecord.uid,
             className: c.className,
@@ -130,11 +133,19 @@ const setUserActiveSchema = z.object({
   active: z.boolean(),
 });
 
-/** Toggles a user's `active` flag (used by the admin user-management table). */
+/**
+ * Switches an account on or off (admin user-management table). Off blocks
+ * the app immediately (getCurrentUser() rejects inactive profiles) and also
+ * disables the Firebase Auth login, so no new sign-in can start either.
+ */
 export async function setUserActive(uid: string, active: boolean): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  const admin = await requireRole(["admin"]);
   try {
     const parsed = setUserActiveSchema.parse({ uid, active });
+    if (!parsed.active && parsed.uid === admin.uid) {
+      throw new Error("You can't deactivate your own account.");
+    }
+    await adminAuth.updateUser(parsed.uid, { disabled: !parsed.active });
     await adminDb.collection("users").doc(parsed.uid).update({ active: parsed.active });
     return { ok: true };
   } catch (err) {
@@ -191,6 +202,7 @@ export async function createStaffInvite(
   const admin = await requireRole(["admin"]);
   try {
     const parsed = createStaffInviteSchema.parse(input);
+    const tutorClasses = await checkTutorClasses(parsed.tutorClasses);
 
     const existingUser = await adminDb
       .collection("users")
@@ -212,7 +224,7 @@ export async function createStaffInvite(
         ...(parsed.name ? { name: parsed.name } : {}),
         ...(parsed.phone ? { phone: parsed.phone } : {}),
         ...(parsed.hostelIds ? { hostelIds: parsed.hostelIds } : {}),
-        ...(parsed.tutorClasses?.length ? { tutorClasses: parsed.tutorClasses } : {}),
+        ...(tutorClasses.length ? { tutorClasses } : {}),
         createdAt: new Date().toISOString(),
         createdBy: admin.uid,
       } satisfies StaffInvite);
@@ -235,125 +247,7 @@ export async function revokeStaffInvite(email: string): Promise<ActionResult> {
   }
 }
 
-// ---------------------------------------------------------------------
-// Hostels
-// ---------------------------------------------------------------------
-
-const createHostelSchema = z.object({
-  name: z.string().trim().min(1, "Hostel name is required"),
-  type: z.enum(["boys", "girls"]),
-});
-
-export type CreateHostelInput = z.infer<typeof createHostelSchema>;
-
-/** Creates a new `hostels` document. */
-export async function createHostel(
-  input: CreateHostelInput
-): Promise<ActionResult<{ id: string }>> {
-  await requireRole(["admin"]);
-  try {
-    const parsed = createHostelSchema.parse(input);
-
-    const docRef = await adminDb.collection("hostels").add({
-      name: parsed.name,
-      type: parsed.type,
-    } satisfies Omit<Hostel, "id">);
-
-    return { ok: true, id: docRef.id };
-  } catch (err) {
-    return toActionResult(err);
-  }
-}
-
-// ---------------------------------------------------------------------
-// Warden-year assignments
-// ---------------------------------------------------------------------
-
-const createWardenAssignmentSchema = z.object({
-  wardenUid: z.string().min(1, "Select a warden"),
-  hostelId: z.string().min(1, "Select a hostel"),
-  year: z.enum(["1", "2", "3", "4", "all"]),
-  level: z.enum(["deputy_warden", "chief_warden"]),
-});
-
-export type CreateWardenAssignmentInput = z.infer<typeof createWardenAssignmentSchema>;
-
-/** Creates a `wardenAssignments` document linking a warden to a hostel/year/level. */
-export async function createWardenAssignment(
-  input: CreateWardenAssignmentInput
-): Promise<ActionResult<{ id: string }>> {
-  await requireRole(["admin"]);
-  try {
-    const parsed = createWardenAssignmentSchema.parse(input);
-
-    const docRef = await adminDb.collection("wardenAssignments").add({
-      wardenUid: parsed.wardenUid,
-      hostelId: parsed.hostelId,
-      year: parsed.year as AcademicYear | "all",
-      level: parsed.level,
-    } satisfies Omit<WardenAssignment, "id">);
-
-    return { ok: true, id: docRef.id };
-  } catch (err) {
-    return toActionResult(err);
-  }
-}
-
-/** Deletes a `wardenAssignments` document. */
-export async function deleteWardenAssignment(id: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
-  try {
-    if (!id) throw new Error("Missing assignment id");
-    await adminDb.collection("wardenAssignments").doc(id).delete();
-    return { ok: true };
-  } catch (err) {
-    return toActionResult(err);
-  }
-}
-
-// ---------------------------------------------------------------------
-// Tutor-class assignments (see src/lib/tutor/routing.ts)
-// ---------------------------------------------------------------------
-
-const createTutorAssignmentSchema = z.object({
-  tutorUid: z.string().min(1, "Select a tutor"),
-  className: z.string().trim().min(1, "Enter a class"),
-  year: z.enum(["1", "2", "3", "4"]),
-});
-
-export type CreateTutorAssignmentInput = z.infer<typeof createTutorAssignmentSchema>;
-
-/** Creates a `tutorAssignments` document linking a tutor to a class/year. */
-export async function createTutorAssignment(
-  input: CreateTutorAssignmentInput
-): Promise<ActionResult<{ id: string }>> {
-  await requireRole(["admin"]);
-  try {
-    const parsed = createTutorAssignmentSchema.parse(input);
-
-    const docRef = await adminDb.collection("tutorAssignments").add({
-      tutorUid: parsed.tutorUid,
-      className: parsed.className,
-      year: parsed.year as AcademicYear,
-    } satisfies Omit<TutorAssignment, "id">);
-
-    return { ok: true, id: docRef.id };
-  } catch (err) {
-    return toActionResult(err);
-  }
-}
-
-/** Deletes a `tutorAssignments` document. */
-export async function deleteTutorAssignment(id: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
-  try {
-    if (!id) throw new Error("Missing assignment id");
-    await adminDb.collection("tutorAssignments").doc(id).delete();
-    return { ok: true };
-  } catch (err) {
-    return toActionResult(err);
-  }
-}
+// Hostels, wardens, departments and classes are in ./setupActions.ts.
 
 // ---------------------------------------------------------------------
 // App settings
@@ -411,56 +305,67 @@ export interface InsightsSummary {
   byHostel: { hostelName: string; count: number }[];
 }
 
+const ALL_STATUSES: OutpassStatus[] = [
+  ...ACTIVE_STATUSES,
+  "DRAFT",
+  "PARENT_DECLINED",
+  "CLOSED_DECLINED",
+  "TUTOR_REJECTED",
+  "CLOSED_REJECTED",
+  "RETURNED",
+  "CLOSED_COMPLETED",
+  "CANCELLED",
+];
+
 /**
- * One full `outpasses` scan (projected to just the fields needed) plus JS
- * aggregation — the same "fine at pilot scale" pattern already used by
- * `getOutpassesForWarden`/the tutor queue, instead of many separate
- * aggregation queries.
+ * Uses Firestore's count queries, which cost one read per 1,000 passes
+ * counted, so this stays cheap however many passes there are.
  */
 export async function getInsightsSummary(): Promise<InsightsSummary> {
   await requireRole(["admin"]);
+  await syncPassLifecycle();
 
-  const snap = await adminDb
-    .collection("outpasses")
-    .select("status", "updatedAt", "studentSnapshot")
-    .get();
-
-  const byStatus: Partial<Record<OutpassStatus, number>> = {};
-  const byHostelCount = new Map<string, number>();
-  let activeCount = 0;
-  let overdueCount = 0;
-  let completedThisMonth = 0;
+  const passes = adminDb.collection("outpasses");
+  const countOf = async (query: Query) => (await query.count().get()).data().count;
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const hostels = await listHostels();
+  const hostelNames = [...new Set(hostels.map((h) => h.name))];
 
-  snap.docs.forEach((doc) => {
-    const data = doc.data();
-    const status = data.status as OutpassStatus;
-    const hostelName = (data.studentSnapshot?.hostelName as string | undefined) ?? "Unknown";
+  const [statusCounts, hostelCounts, completedThisMonth] = await Promise.all([
+    Promise.all(ALL_STATUSES.map((status) => countOf(passes.where("status", "==", status)))),
+    Promise.all(
+      hostelNames.map((name) => countOf(passes.where("studentSnapshot.hostelName", "==", name)))
+    ),
     // `updatedAt` (not `createdAt`) is the right proxy for "completed at" —
     // it's touched on every status-changing write and stays stable once a
-    // pass reaches CLOSED_COMPLETED, whereas `createdAt` reflects when the
-    // request was first submitted, not when it finished.
-    const updatedAt = data.updatedAt as string | undefined;
+    // pass reaches CLOSED_COMPLETED. The sort order matches the index the
+    // All Passes page already uses.
+    countOf(
+      passes
+        .where("status", "==", "CLOSED_COMPLETED")
+        .where("updatedAt", ">=", monthStart)
+        .orderBy("updatedAt", "desc")
+    ),
+  ]);
 
-    byStatus[status] = (byStatus[status] ?? 0) + 1;
-    byHostelCount.set(hostelName, (byHostelCount.get(hostelName) ?? 0) + 1);
-
-    if (ACTIVE_STATUSES.includes(status)) activeCount += 1;
-    if (status === "OVERDUE") overdueCount += 1;
-    if (
-      status === "CLOSED_COMPLETED" &&
-      updatedAt &&
-      new Date(updatedAt) >= monthStart
-    ) {
-      completedThisMonth += 1;
-    }
+  const byStatus: Partial<Record<OutpassStatus, number>> = {};
+  ALL_STATUSES.forEach((status, i) => {
+    if (statusCounts[i]) byStatus[status] = statusCounts[i];
   });
+  const total = statusCounts.reduce((sum, n) => sum + n, 0);
 
-  const byHostel = [...byHostelCount.entries()]
-    .map(([hostelName, count]) => ({ hostelName, count }))
-    .sort((a, b) => b.count - a.count);
+  const byHostel = hostelNames.map((hostelName, i) => ({ hostelName, count: hostelCounts[i]! }));
+  // Passes under a hostel name that has since been renamed or typed by hand.
+  const other = total - hostelCounts.reduce((sum, n) => sum + n, 0);
+  if (other > 0) byHostel.push({ hostelName: "Other", count: other });
 
-  return { activeCount, byStatus, overdueCount, completedThisMonth, byHostel };
+  return {
+    activeCount: ACTIVE_STATUSES.reduce((sum, status) => sum + (byStatus[status] ?? 0), 0),
+    byStatus,
+    overdueCount: byStatus.OVERDUE ?? 0,
+    completedThisMonth,
+    byHostel: byHostel.filter((h) => h.count > 0).sort((a, b) => b.count - a.count),
+  };
 }

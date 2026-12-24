@@ -5,10 +5,20 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
+import { PORTAL_URL } from "@/lib/portal";
 import type { UserProfile } from "@/lib/types";
 import type { NavItem } from "@/components/AppHeader";
 
-export function MobileNav({ navItems, user }: { navItems: NavItem[]; user: UserProfile }) {
+export function MobileNav({
+  navItems,
+  user,
+  className,
+}: {
+  navItems: NavItem[];
+  user: UserProfile;
+  /** Hides the button on screens wide enough for the whole menu. */
+  className: string;
+}) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -28,7 +38,7 @@ export function MobileNav({ navItems, user }: { navItems: NavItem[]; user: UserP
   }
 
   return (
-    <div className="md:hidden">
+    <div className={className}>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -95,6 +105,12 @@ export function MobileNav({ navItems, user }: { navItems: NavItem[]; user: UserP
               >
                 My Signature
               </Link>
+              <a
+                href={PORTAL_URL}
+                className="rounded-md px-3 py-2.5 text-sm font-medium text-text-primary hover:bg-surface"
+              >
+                All Apps
+              </a>
               <button
                 type="button"
                 onClick={handleLogout}

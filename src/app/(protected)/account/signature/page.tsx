@@ -25,7 +25,7 @@ export default async function AccountSignaturePage() {
         </p>
 
         <div className="mt-6">
-          <SignatureCapture uid={user.uid} roles={user.roles} initialSignatureUrl={user.signatureUrl} />
+          <SignatureCapture roles={user.roles} initialSignatureUrl={user.signatureUrl} />
         </div>
       </div>
     </div>

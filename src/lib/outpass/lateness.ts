@@ -28,13 +28,14 @@ export function isUnresolvedLateReturn(outpass: Outpass): boolean {
 /**
  * The student's own unresolved-late-return pass, if any — used both to
  * block createOutpass() and to steer the new-outpass page toward the
- * blocking pass instead of a form the student can't submit anyway.
+ * blocking pass instead of a form the student can't submit anyway. Such a
+ * pass is still RETURNED: it is only completed once the reason is given.
  */
 export async function findUnresolvedLateReturn(studentUid: string): Promise<Outpass | null> {
   const snap = await adminDb
     .collection("outpasses")
     .where("studentId", "==", studentUid)
-    .where("status", "in", ["RETURNED", "CLOSED_COMPLETED"])
+    .where("status", "==", "RETURNED")
     .get();
 
   const outpass = snap.docs

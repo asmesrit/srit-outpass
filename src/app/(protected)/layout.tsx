@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getUnreadCount } from "@/lib/notifications";
+import { syncPassLifecycle } from "@/lib/outpass/lifecycle";
 import { AppHeader } from "@/components/AppHeader";
 import { Footer } from "@/components/Footer";
 import { InstallBanner } from "@/components/InstallBanner";
@@ -19,9 +22,14 @@ export default async function ProtectedLayout({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  // Runs after the page has been sent, so it never slows anyone down.
+  after(syncPassLifecycle);
+
+  const unreadCount = await getUnreadCount(user.uid);
+
   return (
     <div className="flex min-h-full flex-col bg-surface">
-      <AppHeader user={user} />
+      <AppHeader user={user} unreadCount={unreadCount} />
       <InstallBanner />
       <main className="flex-1">{children}</main>
       <Footer />

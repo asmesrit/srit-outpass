@@ -1,3 +1,5 @@
+**New here?** To try the app on your own computer with made-up data and test accounts, follow [LOCAL_TESTING.md](LOCAL_TESTING.md).
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

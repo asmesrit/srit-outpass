@@ -1,57 +1,72 @@
 import "server-only";
-import { adminDb, adminMessaging } from "@/lib/firebase/admin";
 
-export interface PushPayload {
+import { adminDb } from "@/lib/firebase/admin";
+import type { AppNotification } from "@/lib/types";
+
+// In-app notifications, stored at `users/{uid}/notifications/{id}`. Users see
+// an unread count on the bell in the header and the full list at
+// /account/notifications. A subcollection per user means every query here
+// filters or sorts on a single field, so no extra Firestore index has to be
+// deployed. Only ever accessed through firebase-admin on the server; the
+// security rules don't open it to clients.
+
+export interface NotificationPayload {
   title: string;
   body: string;
-  data?: Record<string, string>;
+  data?: { url?: string };
 }
 
-async function getTokensForUser(uid: string): Promise<string[]> {
-  const snap = await adminDb.collection("users").doc(uid).get();
-  const tokens = snap.data()?.fcmTokens as string[] | undefined;
-  return Array.isArray(tokens) ? tokens : [];
+function notificationsOf(uid: string) {
+  return adminDb.collection("users").doc(uid).collection("notifications");
 }
 
-async function pruneInvalidTokens(uid: string, invalidTokens: string[]) {
-  if (invalidTokens.length === 0) return;
-  const ref = adminDb.collection("users").doc(uid);
-  const snap = await ref.get();
-  const tokens = (snap.data()?.fcmTokens as string[] | undefined) ?? [];
-  const remaining = tokens.filter((t) => !invalidTokens.includes(t));
-  if (remaining.length !== tokens.length) {
-    await ref.update({ fcmTokens: remaining });
-  }
-}
-
-/** Sends a push notification to every device registered for a single user. Never throws — a failed push must not break the caller's Firestore write. */
-export async function sendPushToUser(uid: string, payload: PushPayload): Promise<void> {
+/** Adds the same notification to several users' lists. Never throws — a failed notification must not break the caller's own work. */
+export async function notifyUsers(uids: string[], payload: NotificationPayload): Promise<void> {
+  if (uids.length === 0) return;
   try {
-    const tokens = await getTokensForUser(uid);
-    if (tokens.length === 0) return;
-
-    const response = await adminMessaging.sendEachForMulticast({
-      tokens,
-      notification: { title: payload.title, body: payload.body },
-      data: payload.data,
-      webpush: {
-        fcmOptions: {
-          link: payload.data?.url ?? "/",
-        },
-      },
-    });
-
-    const invalidTokens: string[] = [];
-    response.responses.forEach((r, i) => {
-      if (!r.success) invalidTokens.push(tokens[i]);
-    });
-    await pruneInvalidTokens(uid, invalidTokens);
+    const notification: Omit<AppNotification, "id"> = {
+      title: payload.title,
+      body: payload.body,
+      url: payload.data?.url ?? null,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    const batch = adminDb.batch();
+    uids.forEach((uid) => batch.create(notificationsOf(uid).doc(), notification));
+    await batch.commit();
   } catch (err) {
-    console.error(`sendPushToUser failed for uid=${uid}`, err);
+    console.error("notifyUsers failed", err);
   }
 }
 
-/** Sends the same push notification to multiple users (e.g. every warden assigned to a year). */
-export async function sendPushToUsers(uids: string[], payload: PushPayload): Promise<void> {
-  await Promise.all(uids.map((uid) => sendPushToUser(uid, payload)));
+export async function notifyUser(uid: string, payload: NotificationPayload): Promise<void> {
+  await notifyUsers([uid], payload);
+}
+
+/** For the header bell. Returns 0 on failure so a count can never take the whole app down. */
+export async function getUnreadCount(uid: string): Promise<number> {
+  try {
+    const snap = await notificationsOf(uid).where("read", "==", false).count().get();
+    return snap.data().count;
+  } catch (err) {
+    console.error("getUnreadCount failed", err);
+    return 0;
+  }
+}
+
+export async function getRecentNotifications(uid: string): Promise<AppNotification[]> {
+  const snap = await notificationsOf(uid).orderBy("createdAt", "desc").limit(50).get();
+  return snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as AppNotification);
+}
+
+export async function markNotificationRead(uid: string, id: string): Promise<void> {
+  await notificationsOf(uid).doc(id).update({ read: true });
+}
+
+export async function markAllNotificationsRead(uid: string): Promise<void> {
+  // 500 is Firestore's limit for one batch.
+  const snap = await notificationsOf(uid).where("read", "==", false).limit(500).get();
+  const batch = adminDb.batch();
+  snap.docs.forEach((doc) => batch.update(doc.ref, { read: true }));
+  await batch.commit();
 }

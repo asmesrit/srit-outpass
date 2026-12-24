@@ -7,6 +7,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import type { UserProfile } from "@/lib/types";
 import { formatRoles } from "@/lib/roles";
+import { PORTAL_URL } from "@/lib/portal";
 
 function initialsFor(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -95,6 +96,13 @@ export function UserMenu({ user }: { user: UserProfile }) {
           >
             My Signature
           </Link>
+          <a
+            href={PORTAL_URL}
+            role="menuitem"
+            className="block px-4 py-2.5 text-sm text-text-primary hover:bg-surface"
+          >
+            All Apps
+          </a>
           <button
             type="button"
             role="menuitem"

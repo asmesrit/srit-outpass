@@ -1,5 +1,12 @@
-import { type FirebaseApp, getApps, initializeApp } from "firebase/app";
-import { type Auth, getAuth } from "firebase/auth";
+import { type FirebaseApp, deleteApp, getApps, initializeApp } from "firebase/app";
+import {
+  type Auth,
+  browserPopupRedirectResolver,
+  connectAuthEmulator,
+  getAuth,
+  inMemoryPersistence,
+  initializeAuth,
+} from "firebase/auth";
 import { type Firestore, getFirestore } from "firebase/firestore";
 import { type FirebaseStorage, getStorage } from "firebase/storage";
 
@@ -19,6 +26,29 @@ export const app: FirebaseApp =
   getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
 
 export const auth: Auth = getAuth(app);
+// Set only by `npm run local` (see LOCAL_TESTING.md).
+const authEmulatorUrl = process.env.NEXT_PUBLIC_AUTH_EMULATOR_URL;
+if (authEmulatorUrl && !auth.emulatorConfig) {
+  connectAuthEmulator(auth, authEmulatorUrl, { disableWarnings: true });
+}
+
+/** Runs `work` with a separate sign-in that leaves the current user signed in. */
+export async function withSeparateAuth<T>(work: (auth: Auth) => Promise<T>): Promise<T> {
+  const separateApp = initializeApp(firebaseConfig, `separate-${Date.now()}`);
+  try {
+    const separateAuth = initializeAuth(separateApp, {
+      persistence: inMemoryPersistence,
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+    if (authEmulatorUrl) {
+      connectAuthEmulator(separateAuth, authEmulatorUrl, { disableWarnings: true });
+    }
+    return await work(separateAuth);
+  } finally {
+    await deleteApp(separateApp);
+  }
+}
+
 // This project's Firestore database was provisioned with the database ID
 // "default" (Google's current naming for newly created projects), not the
 // legacy "(default)" that getFirestore(app) assumes when no ID is given —

@@ -70,17 +70,18 @@ export default async function WardenApprovePage({
   const student = studentSnap.data() as UserProfile | undefined;
   const hostelId = student?.hostelId;
   const year = (student?.year ?? outpass.studentSnapshot.year) as AcademicYear;
+  const place = hostelId ? { hostelId, year, floor: outpass.studentSnapshot.floor } : null;
 
   const canActAsDeputy =
     user.roles.includes("deputy_warden") &&
     (outpass.status === "PARENT_VERIFIED" || outpass.status === "TUTOR_APPROVED") &&
-    !!hostelId &&
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "deputy_warden"));
+    !!place &&
+    (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
   const canActAsChief =
     user.roles.includes("chief_warden") &&
     outpass.status === "DEPUTY_WARDEN_APPROVED" &&
-    !!hostelId &&
-    (await isWardenResponsibleFor(user.uid, hostelId, year, "chief_warden"));
+    !!place &&
+    (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
   const canAct = canActAsDeputy || canActAsChief;
   const actingRole: "deputy_warden" | "chief_warden" = canActAsChief
     ? "chief_warden"

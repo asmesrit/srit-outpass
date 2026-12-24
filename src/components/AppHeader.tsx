@@ -5,6 +5,7 @@ import { pickPrimaryRole } from "@/lib/roles";
 import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
 import { UserMenu } from "@/components/UserMenu";
 import { MobileNav } from "@/components/MobileNav";
+import { NotificationBell } from "@/components/NotificationBell";
 
 export interface NavItem {
   href: string;
@@ -25,6 +26,7 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
     { href: "/staff/scan", label: "Scan QR" },
+    { href: "/staff/students", label: "Students" },
   ],
   chief_warden: [
     { href: "/warden/dashboard", label: "Dashboard" },
@@ -38,6 +40,7 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
   print_shop: [{ href: "/print-shop/queue", label: "Print Queue" }],
   admin: [
     { href: "/admin/users", label: "Users" },
+    { href: "/staff/students", label: "Students" },
     { href: "/admin/academics", label: "Academics" },
     { href: "/admin/hostels", label: "Hostels" },
     { href: "/admin/settings", label: "Settings" },
@@ -63,8 +66,21 @@ function navItemsForRoles(roles: UserRole[]): NavItem[] {
   return items;
 }
 
-export function AppHeader({ user }: { user: UserProfile }) {
-  const navItems = navItemsForRoles(user.roles);
+// How wide the screen must be to show the whole menu instead of the menu
+// button. It depends on the number of items, which grows with a person's roles.
+const MENU_SIZES = [
+  { upTo: 3, nav: "md:flex", user: "md:block", button: "md:hidden" },
+  { upTo: 5, nav: "lg:flex", user: "lg:block", button: "lg:hidden" },
+  { upTo: 7, nav: "xl:flex", user: "xl:block", button: "xl:hidden" },
+];
+const ALWAYS_BUTTON = { nav: "", user: "", button: "" };
+
+export function AppHeader({ user, unreadCount }: { user: UserProfile; unreadCount: number }) {
+  // Requesting and history open up once a new student is approved.
+  const navItems = navItemsForRoles(user.roles).filter(
+    (item) => !user.approval || item.href === "/student"
+  );
+  const size = MENU_SIZES.find((s) => navItems.length <= s.upTo) ?? ALWAYS_BUTTON;
   const homeHref = ROLE_HOME_ROUTES[pickPrimaryRole(user.roles)] ?? "/login";
 
   return (
@@ -90,7 +106,7 @@ export function AppHeader({ user }: { user: UserProfile }) {
               </span>
             </span>
           </Link>
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className={`hidden items-center gap-1 ${size.nav}`}>
             {navItems.map((item) => (
               <Link
                 key={item.href}
@@ -103,10 +119,11 @@ export function AppHeader({ user }: { user: UserProfile }) {
           </nav>
         </div>
         <div className="flex items-center gap-3">
-          <div className="hidden md:block">
+          <NotificationBell unreadCount={unreadCount} />
+          <div className={`hidden ${size.user}`}>
             <UserMenu user={user} />
           </div>
-          <MobileNav navItems={navItems} user={user} />
+          <MobileNav navItems={navItems} user={user} className={size.button} />
         </div>
       </div>
     </header>
