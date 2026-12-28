@@ -58,14 +58,45 @@ The password for every account is `Outpass-Local-26`.
 | Role | Login |
 |---|---|
 | Admin | `admin@outpass.test` |
-| Warden (Chief Warden) | `chiefwarden@outpass.test` |
-| Associate Wardens (Deputy Wardens) | `deputy1@outpass.test`, `deputy2@outpass.test`, `deputy3@outpass.test` |
+| Chief Warden (over all wardens) | `chiefwarden@outpass.test` |
+| Associate Warden (final approval) | `associatewarden@outpass.test` |
+| Deputy Wardens | `deputy1@outpass.test`, `deputy2@outpass.test`, `deputy3@outpass.test` |
 | Tutor | `tutor@outpass.test` |
+| Academic Coordinators, CSE | `ac1.cse@outpass.test`, `ac2.cse@outpass.test` |
+| Academic Coordinators, IT | `ac1.it@outpass.test`, `ac2.it@outpass.test` |
+| Academic Coordinator, MECH | `ac1.mech@outpass.test` |
+| HOD, CSE | `hod.cse@outpass.test` |
+| HOD, IT | `hod.it@outpass.test` |
+| HOD, MECH | `hod.mech@outpass.test` |
+| HOD, first years | `hod.firstyear@outpass.test` |
 | Security | `security@outpass.test` |
 | Print Shop | `printshop@outpass.test` |
 | Students | `TEST001`, `TEST002`, `TEST003`, and the 30 listed below |
 
 These accounts work only on your computer. For what to test, step by step, see [LOCAL_TESTING.md](LOCAL_TESTING.md).
+
+### Who approves whose leave
+
+Only **Leave** goes to these people. An ordinary outpass goes straight to the wardens.
+
+| Student | Tutor | Academic Coordinator (the student chooses) | HOD |
+|---|---|---|---|
+| `TEST001`, `TEST002`, `TEST101` to `TEST110` (CSE, year 2) | `tutor@outpass.test` | `ac1.cse@outpass.test` or `ac2.cse@outpass.test` | `hod.cse@outpass.test` |
+| `TEST201` to `TEST210` (IT, year 3) | `tutor@outpass.test` | `ac1.it@outpass.test` or `ac2.it@outpass.test` | `hod.it@outpass.test` |
+| `TEST301` to `TEST305` (MECH, year 2) | `tutor@outpass.test` | `ac1.mech@outpass.test` | `hod.mech@outpass.test` |
+| `TEST003`, `TEST306` to `TEST310` (MECH, year 1) | `tutor@outpass.test` | `ac1.mech@outpass.test` | `hod.firstyear@outpass.test` |
+
+### Check every login
+
+If a login doesn't work, the app may have been started before that account was added. Close the black window and start the app again.
+
+To try them all at once, keep the app running, open a second window in the `web` folder (click the address bar, type `cmd`, press **Enter**) and run:
+
+```
+npm run check:logins
+```
+
+It signs in as every account on this page and ends with **Every test login works**.
 
 ### Students for each deputy warden
 
@@ -86,7 +117,7 @@ Each deputy warden has 10 more students. Type the register number as the login. 
 | `TEST109` | `Outpass-Local-26` | Test Student 109 | 1 | 104 |
 | `TEST110` | `Outpass-Local-26` | Test Student 110 | 1 | 105 |
 
-**Deputy Warden 2** (`deputy2@outpass.test`): Boys Block A, CSE A, year 2
+**Deputy Warden 2** (`deputy2@outpass.test`): Boys Block A, IT A, year 3
 
 | Student login | Password | Name | Floor | Room |
 |---|---|---|---|---|
@@ -101,7 +132,7 @@ Each deputy warden has 10 more students. Type the register number as the login. 
 | `TEST209` | `Outpass-Local-26` | Test Student 209 | 3 | 304 |
 | `TEST210` | `Outpass-Local-26` | Test Student 210 | 3 | 305 |
 
-**Deputy Warden 3** (`deputy3@outpass.test`): Girls Block A, ECE A, year 1
+**Deputy Warden 3** (`deputy3@outpass.test`): Girls Block A, MECH A. `TEST301` to `TEST305` are in year 2, and `TEST306` to `TEST310` in year 1
 
 | Student login | Password | Name | Floor | Room |
 |---|---|---|---|---|
@@ -116,7 +147,7 @@ Each deputy warden has 10 more students. Type the register number as the login. 
 | `TEST309` | `Outpass-Local-26` | Test Student 309 | 1 | 104 |
 | `TEST310` | `Outpass-Local-26` | Test Student 310 | 1 | 105 |
 
-The tutor (`tutor@outpass.test`) and the chief warden (`chiefwarden@outpass.test`) look after all 30.
+The tutor (`tutor@outpass.test`), the associate warden (`associatewarden@outpass.test`) and the chief warden (`chiefwarden@outpass.test`) look after all 30.
 
 ## 5. If it doesn't start
 

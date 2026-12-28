@@ -34,7 +34,7 @@ export default async function OutpassHistoryPage({
     <div className="mx-auto max-w-2xl px-4 py-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-text-primary">
-          My Outpass Requests
+          My Requests
         </h1>
         <Link
           href="/student/new"

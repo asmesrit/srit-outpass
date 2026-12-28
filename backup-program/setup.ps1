@@ -66,6 +66,9 @@ function Invoke-Setup {
   # SYSTEM and Administrators only: the files hold phone numbers and addresses.
   & icacls.exe $folder /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'The folder could not be protected.' }
+  # Each JSON file holds everything so far, so let Windows store them compressed.
+  # They open as usual. A drive that can't do this simply uses more space.
+  & compact.exe /c $folder | Out-Null
 
   $text = [IO.File]::ReadAllText($env:SETUP_FILE)
   $marker = '#---' + 'PROGRAM---'
@@ -90,7 +93,7 @@ function Invoke-Setup {
   )
   $options = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 3)
   $who = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-  [void](Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings $options -Principal $who -Force -ErrorAction Stop -Description 'Saves the Outpass data as an Excel file every night at 11:59 PM.')
+  [void](Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings $options -Principal $who -Force -ErrorAction Stop -Description 'Saves the Outpass data as an Excel and a JSON file every night at 11:59 PM.')
 
   # --- First backup ---------------------------------------------------------
   Write-Host '  Saving the first backup. This can take a few minutes...'

@@ -5,25 +5,25 @@ import type { DocumentData, Query, QueryDocumentSnapshot } from "firebase-admin/
 import { adminDb } from "@/lib/firebase/admin";
 import { toInputValue } from "@/lib/formatDate";
 import { requestTypeLabel } from "@/lib/outpass/leave";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ROLE_LABELS, signerOf, STAFF_ROLES } from "@/lib/roles";
+import type { ImportedStudent } from "@/lib/studentImport";
 import type {
   ApprovalRecord,
   Department,
   Hostel,
   Outpass,
+  StaffInvite,
   TutorAssignment,
   UserProfile,
-  UserRole,
   WardenAssignment,
   WardenLeave,
 } from "@/lib/types";
 
-// What goes into the nightly Excel file, one entry per sheet. Passes only ever
+// What goes into the nightly Excel and JSON files, one entry per sheet. Passes only ever
 // grow, so each night asks for those changed since the last backup; the other
 // sheets are small and are read whole.
 
 const PAGE_SIZE = 200;
-const STAFF_ROLES = (Object.keys(ROLE_LABELS) as UserRole[]).filter((role) => role !== "student");
 
 export interface SheetPage {
   rows: { id: string; cells: string[]; raw: string }[];
@@ -94,7 +94,7 @@ let staffNames: { at: number; names: Promise<Map<string, string>> } | null = nul
 function getNames(): Promise<Map<string, string>> {
   if (staffNames && Date.now() - staffNames.at < NAMES_MAX_AGE_MS) return staffNames.names;
   const names = Promise.all([
-    adminDb.collection("users").where("roles", "array-contains-any", STAFF_ROLES).select("name").get(),
+    adminDb.collection("users").where("roles", "array-contains-any", [...STAFF_ROLES]).select("name").get(),
     adminDb.collection("hostels").select("name").get(),
   ]).then((snaps) => new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, String(d.get("name"))])));
   staffNames = { at: Date.now(), names };
@@ -106,15 +106,24 @@ const PASS_COLUMNS = [
   "Pass Code", "Status", "Type", "Student", "Register Number", "Class", "Year", "Hostel",
   "Floor", "Room", "Parent Phone", "Reason", "Requested", "Leaving", "Return By", "Left",
   "Returned", "Late Reason", "Parent Call", "Parent Answer", "Verified By", "Tutor", "Tutor Time",
-  "Deputy Warden", "Deputy Time", "Chief Warden", "Chief Time", "Extension", "Cancel Reason",
-  "Last Change",
+  "Deputy Warden", "Deputy Time", "Associate Warden", "Associate Time", "Extension", "Cancel Reason",
+  "Last Change", "Leave From", "Leave To", "Leave Days", "Class Days Missed", "Lectures Missed",
+  "Labs Missed", "Subjects", "Earlier Leave", "Attendance %", "Parent Name", "Leave Address",
+  "Emergency Contact", "Emergency Phone", "Campus To City", "City To Destination",
+  "Tutor Called Parent", "Tutor Remarks", "Academic Coordinator", "Coordinator Time", "HOD",
+  "HOD Time", "Deputy Remarks", "Rejected Because",
 ];
 
 async function readPasses(since: string, after: string | null): Promise<SheetPage> {
   const names = await getNames();
   const nameOf = (uid: string | null | undefined) => (uid ? (names.get(uid) ?? uid) : "");
-  const approval = (a: ApprovalRecord | null) =>
-    a ? [`${nameOf(a.by)}${a.decision === "rejected" ? " (rejected)" : ""}`, time(a.at)] : ["", ""];
+  const approval = (a: ApprovalRecord | null | undefined) =>
+    a
+      ? [
+          (signerOf(a) || nameOf(a.by)) + (a.decision === "rejected" ? " (rejected)" : ""),
+          time(a.at),
+        ]
+      : ["", ""];
 
   let query = adminDb
     .collection("outpasses")
@@ -129,6 +138,7 @@ async function readPasses(since: string, after: string | null): Promise<SheetPag
     (o) => {
       const s = o.studentSnapshot;
       const ext = o.extensionRequest;
+      const form = o.leaveForm;
       return [
         o.passCode, o.status, requestTypeLabel(o), s.name, s.registerNumber, s.className, s.year,
         s.hostelName, s.floor, s.roomNo, s.parentPhone, o.reason, time(o.createdAt),
@@ -139,6 +149,12 @@ async function readPasses(since: string, after: string | null): Promise<SheetPag
         ...approval(o.chiefWardenApproval),
         ext && `${ext.status}: ${time(ext.newEnteringDateTimeExpected)}, ${ext.reason}`,
         o.cancellationReason, time(o.updatedAt),
+        form?.fromDate, form?.toDate, form?.days, form?.classDaysMissed, form?.lecturesMissed,
+        form?.labsMissed, form?.subjects, form?.earlierLeave, form?.attendancePercent,
+        form?.parentName, form?.address, form?.emergencyName, form?.emergencyPhone,
+        form?.transportToCity, form?.transportToDestination, time(o.tutorCalledParentAt),
+        o.tutorRemarks, ...approval(o.acApproval), ...approval(o.hodApproval),
+        o.deputyWardenRemarks, o.rejectionReason,
       ];
     },
     (last) => `${last.get("updatedAt")}|${last.id}`
@@ -178,7 +194,7 @@ export const BACKUP_SHEETS: SheetDefinition[] = [
     keepOld: false,
     columns: ["Name", "Roles", "Email", "Phone", "Designation", "Can Log In", "Joined"],
     read: withHostelNames<UserProfile>(
-      () => adminDb.collection("users").where("roles", "array-contains-any", STAFF_ROLES),
+      () => adminDb.collection("users").where("roles", "array-contains-any", [...STAFF_ROLES]),
       (u) => [
         u.name, u.roles.map((role) => ROLE_LABELS[role]).join(", "), u.email, u.phone,
         u.designation, yesNo(u.active !== false), time(u.createdAt),
@@ -222,11 +238,27 @@ export const BACKUP_SHEETS: SheetDefinition[] = [
     name: "departments",
     title: "Departments",
     keepOld: false,
-    columns: ["Department", "Classes"],
+    columns: ["Department", "Classes", "HOD", "Academic Coordinators"],
     read: withHostelNames<Department>(
       () => adminDb.collection("departments"),
-      (d) => [d.name, d.classes.join(", ")]
+      (d, nameOf) => [
+        d.name, d.classes.join(", "), nameOf(d.hodUid), (d.acUids ?? []).map(nameOf).join(", "),
+      ]
     ),
+  },
+  {
+    name: "firstYearHod",
+    title: "First-Year HOD",
+    keepOld: false,
+    columns: ["HOD"],
+    read: async (_since, after) => {
+      const names = await getNames();
+      return readById<{ firstYearHodUid?: string }>(
+        adminDb.collection("config").where(FieldPath.documentId(), "==", "academics"),
+        after,
+        (c) => [c.firstYearHodUid && (names.get(c.firstYearHodUid) ?? c.firstYearHodUid)]
+      );
+    },
   },
   {
     name: "tutors",
@@ -236,6 +268,35 @@ export const BACKUP_SHEETS: SheetDefinition[] = [
     read: withHostelNames<TutorAssignment>(
       () => adminDb.collection("tutorAssignments"),
       (t, nameOf) => [nameOf(t.tutorUid), t.className, t.year]
+    ),
+  },
+  {
+    name: "imported",
+    title: "Imported, Not Signed In",
+    keepOld: false,
+    columns: [
+      "Name", "Register Number", "Class", "Year", "Hostel", "Floor", "Room", "Phone",
+      "Parent Phone", "College Email", "Personal Email", "Imported",
+    ],
+    read: withHostelNames<ImportedStudent>(
+      () => adminDb.collection("studentImports"),
+      (s, nameOf) => [
+        s.name, s.registerNumber, s.className, s.year, nameOf(s.hostelId), s.floor, s.roomNo,
+        s.phone, s.parentPhone, s.email, s.personalEmail, time(s.importedAt),
+      ]
+    ),
+  },
+  {
+    name: "invited",
+    title: "Invited Staff",
+    keepOld: false,
+    columns: ["Email", "Name", "Roles", "Phone", "Invited"],
+    read: withHostelNames<StaffInvite>(
+      () => adminDb.collection("staffInvites"),
+      (i) => [
+        i.email, i.name, i.roles.map((role) => ROLE_LABELS[role]).join(", "), i.phone,
+        time(i.createdAt),
+      ]
     ),
   },
 ];

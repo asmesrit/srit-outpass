@@ -6,7 +6,7 @@ import type { PhoneChange } from "@/lib/auth/parentPhoneRequests";
 import { formatDateTime } from "@/lib/formatDate";
 import { useReloadAfterChange } from "@/lib/ownChanges";
 
-/** Students asking for a new parent's number, for the chief warden and the admin. */
+/** Students asking for a new parent's number, for the associate warden and the admin. */
 export function PhoneChanges({ changes }: { changes: PhoneChange[] }) {
   const reload = useReloadAfterChange();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);

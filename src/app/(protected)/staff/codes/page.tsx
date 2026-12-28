@@ -4,18 +4,19 @@ import { getCodeLimits, listAccessCodes } from "@/lib/auth/accessCodeStore";
 import { getDeputyBlocks } from "@/lib/warden/routing";
 import { requireRole } from "@/lib/auth/session";
 import { listHostels } from "@/lib/hostels";
+import { coversAllBlocks } from "@/lib/roles";
 import { StudentTabs } from "../StudentTabs";
 import { CodeCard } from "./CodeCard";
 import { CreateCodeForm } from "./CreateCodeForm";
 
 export default async function AccessCodesPage() {
-  const user = await requireRole(["admin", "deputy_warden"]);
-  const isAdmin = user.roles.includes("admin");
+  const user = await requireRole(["admin", "head_warden", "deputy_warden"]);
+  const anyBlock = coversAllBlocks(user);
 
   const [limits, allBlocks, ownBlockIds, codes] = await Promise.all([
     getCodeLimits(),
     listHostels(),
-    isAdmin ? null : getDeputyBlocks(user.uid),
+    anyBlock ? null : getDeputyBlocks(user.uid),
     listAccessCodes(user),
   ]);
   const blocks = ownBlockIds ? allBlocks.filter((h) => ownBlockIds.includes(h.id)) : allBlocks;
@@ -29,7 +30,7 @@ export default async function AccessCodesPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <StudentTabs current="/staff/codes" isAdmin={isAdmin} />
+      <StudentTabs current="/staff/codes" isAdmin={user.roles.includes("admin")} />
       <h1 className="text-2xl font-semibold text-text-primary">Access Codes</h1>
       <p className="mt-1 text-sm text-text-secondary">
         New students need a code to sign up. Create one, share it with them, and stop it when
@@ -39,14 +40,14 @@ export default async function AccessCodesPage() {
       <div className="mt-6">
         {blocks.length === 0 ? (
           <p className="rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary shadow-sm">
-            {isAdmin
+            {anyBlock
               ? "Add a block on the Hostels page before creating codes."
               : "You haven't been assigned to a block yet. Ask the admin to assign you."}
           </p>
         ) : (
           <CreateCodeForm
             blocks={blocks.map(({ id, name }) => ({ id, name }))}
-            isAdmin={isAdmin}
+            isAdmin={anyBlock}
             limits={limits}
           />
         )}
@@ -69,7 +70,7 @@ export default async function AccessCodesPage() {
                 item={c}
                 shownCode={formatCode(c.code)}
                 block={blockName(c.hostelId)}
-                showCreator={isAdmin}
+                showCreator={anyBlock}
               />
             ))}
           </ul>
@@ -88,7 +89,7 @@ export default async function AccessCodesPage() {
                 item={c}
                 shownCode={formatCode(c.code)}
                 block={blockName(c.hostelId)}
-                showCreator={isAdmin}
+                showCreator={anyBlock}
               />
             ))}
           </ul>

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
+import { ALL_ROLES } from "@/lib/roles";
 import { adminDb } from "@/lib/firebase/admin";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,20}$/;
@@ -25,14 +26,7 @@ export type SetUsernameResult = { ok: true; username: string } | { ok: false; er
  * previous username the user held is released in the same transaction.
  */
 export async function setUsername(rawUsername: string): Promise<SetUsernameResult> {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   const parsed = usernameSchema.safeParse(rawUsername);
   if (!parsed.success) {

@@ -19,7 +19,7 @@
 **Daily backup**
 
 - The admin creates a backup key and sees the last backup on the new **Daily Backup** page.
-- A small program on the server PC saves an Excel file at 11:59 PM. If the PC was off, it saves the file after it starts again.
+- A small program on the server PC saves an Excel file and a JSON file at 11:59 PM. If the PC was off, it saves them after it starts again.
 - The admin is notified when a night is missed.
 - The admin can remove old finished passes from the database once they are in the backup.
 - Notifications older than 30 days are cleared after each backup.
@@ -101,10 +101,104 @@ The Chrome tests ran on the production build with fresh data.
 
 ## 5. Database use
 
-| Passes in one day | Reads | Free limit of 50,000 |
-|---|---|---|
-| 100 | About 24,500 | Safe |
-| 200 | About 42,800 | Just fits |
-| 300 | About 61,800 | **Over the limit** |
+The live database is Firestore's Enterprise edition, which counts reads by size. These figures use its real billing rules and replace the earlier ones.
 
-These are estimates with 600 students and 56 staff. The nightly backup adds roughly 1,000 reads.
+| Passes in one day | Reads before | Reads now | Free limit of 50,000 reads |
+|---|---|---|---|
+| 200 | About 48,000 | About 36,000 | Safe |
+| 300 | About 71,000 | About 50,000 | At the limit |
+| 700 | About 171,000 | About 105,000 | **Over the limit** |
+
+At 700 passes, writes fell from about 47,000 to about 39,600. The free limit is 40,000.
+
+These are estimates from a simulation with 600 students and 56 staff. Real use will vary.
+
+## 6. Later changes, 28 December
+
+| What was found or asked for | What was done | Tested |
+|---|---|---|
+| The JSON copy held only changed passes and was hidden in the Program folder | A complete, dated JSON file is saved next to the Excel file every night, and both are checked | 3,000 passes: every list matched the database |
+| Imported students who hadn't signed in, and invited staff, were not in the backup | Both lists added | Yes |
+| Every check for changes read the changed passes again | It reads only passes it doesn't have yet | 9,600 random comparisons with the true data, all equal |
+| The associate warden was notified of every new request, and a deputy warden of their own call | The associate warden is notified when it is their turn. Nobody is notified of their own action | Yes |
+
+JSON backup cases that also passed: a pass changed, 100 passes already removed from the app, the file open in another program, the saved copy cut short, the status file lost, and the second drive missing.
+
+After these changes, all 35 logic tests and the browser tests passed again on a production build with made-up data. The signature drawing test was not repeated by itself; the sign-up test covers it.
+
+## 7. Leave form and Chief Warden, 28 December
+
+**Built**
+
+| Part | What it does |
+|---|---|
+| Leave form (HL2) | A student who chooses **Leave** fills in the college's form. It goes to the tutor, the Academic Coordinator (AC) the student chose, then the HOD. The wardens get it after that |
+| ACs and HODs | The admin chooses them for each department on the **Academics** page. First years of every department share one HOD |
+| Rejecting | A reason is required. The student sees it and can correct the form and send it again |
+| Printed form | The finished HL2 form as a PDF, with all the signatures |
+| Associate Warden | The new name of the role that gives the final approval. It was called Chief Warden |
+| Chief Warden | A new role above all the wardens, for every block |
+| Backup | The Excel and JSON files include the leave form, its approvals, and each department's ACs and HOD |
+
+**Errors found and fixed**
+
+| Level | Error | Fix |
+|---|---|---|
+| High | The database rules would have let a student who bypassed the app move their own leave past the tutor, AC and HOD | Only the app's server can change requests now. 20 of 20 direct attempts gave the right result |
+| Medium | The guides said the Associate Warden was the Deputy Warden | Corrected in every guide |
+| Low | The Chief Warden's menu broke onto two lines | Shortened |
+
+Some checks also failed because of mistakes in the tests themselves, such as two programs using the same port. Those were corrected and the checks were run again.
+
+**Test results on the final code**
+
+| Test | Result |
+|---|---|
+| App rules, including who may approve what | 46 of 46 passed |
+| Database rules | 20 of 20 passed |
+| Lists compared with the true data in random order | 9,600 of 9,600 equal |
+| Chrome: 15 groups of checks, every role | 451 of 451 passed |
+| Backup program with 3,000 passes, damaged files and a missing drive | Passed |
+
+**Database use with the leave form**, if 1 request in 5 is leave:
+
+| Passes in one day | Reads (free limit 50,000) | Writes (free limit 40,000) |
+|---|---|---|
+| 200 | About 38,000 | About 12,000 |
+| 300 | About 53,000, **over** | About 19,000 |
+| 700 | About 112,000, **over** | About 43,000, **over** |
+
+**Not tested yet:** the live website, real Google sign-in and the server PC.
+
+## 8. Student search and department accounts, 28 December
+
+**Built**
+
+| Part | What it does |
+|---|---|
+| Find a student | A search box on the dashboard of the wardens, and on Leave Requests for the tutor, AC and HOD. It finds a student by register number or the start of the name, and shows their details and latest requests |
+| Who finds whom | Tutor: their classes. AC: their department. HOD: their department's years 2 to 4, or all first years. Deputy warden: their floors. Associate Warden: their blocks. Chief Warden: everyone |
+| Test departments | CSE, IT and MECH, each with its own ACs and HOD |
+| Login check | `npm run check:logins` tries every test login and checks that the guides list them all |
+
+An AC or HOD sees only a student's leave requests, not ordinary outpasses. While a warden is away, the substitute finds their students instead.
+
+**Errors found and fixed**
+
+| Level | Error | Fix |
+|---|---|---|
+| High (testing only) | The Associate Warden's login didn't work. The app had been started before that account was added | The account was added to the running app, and every login was tried |
+| Low (testing only) | All the test students had the same phone number | Each has their own |
+
+**Test results**
+
+| Test | Result |
+|---|---|
+| Every test login: 18 staff and 33 students | All work |
+| App rules | 48 of 48 passed |
+| Database rules | 20 of 20 passed |
+| Chrome: 16 groups of checks | 528 of 528 passed |
+
+**Not tested yet:** the live website, real Google sign-in and the server PC.
+
+**Later on 28 December:** after the HOD approved, the student saw only the leave form, and the print buttons were at the bottom of a long page. Now **Print Outpass** and **Print Leave Form** appear together once the pass is issued, on the dashboard and near the top of the request. Checked again: 139 of 139 browser checks on the affected pages, and 48 of 48 app rules.

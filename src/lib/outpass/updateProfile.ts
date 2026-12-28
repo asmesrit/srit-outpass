@@ -2,9 +2,10 @@
 
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
+import { ALL_ROLES } from "@/lib/roles";
 import { adminDb } from "@/lib/firebase/admin";
 
-// Self-service profile edit. The parent's phone needs the chief warden, see
+// Self-service profile edit. The parent's phone needs the associate warden, see
 // src/lib/auth/parentPhone.ts. Deliberately a narrow allowlist — register
 // number, class, year, hostel, floor, and tutor assignment are institutional
 // data a student should never be able to change themselves (the floor decides
@@ -25,15 +26,7 @@ export type UpdateProfileResult = { ok: true } | { ok: false; error: string };
 export async function updateOwnProfile(
   input: UpdateProfileInput
 ): Promise<UpdateProfileResult> {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "print_shop",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   // Whoever approves the details must be looking at the ones that get saved.
   if (user.approval) {

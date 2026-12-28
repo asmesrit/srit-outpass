@@ -14,9 +14,11 @@ import { getDeputyBlocks } from "@/lib/warden/routing";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { countOf } from "@/lib/names";
+import { coversAllBlocks } from "@/lib/roles";
 
-// Creating and stopping access codes (admins and deputy wardens), and the
-// limits on them (admins). Same `{ ok }` result pattern as ./actions.ts.
+// Creating and stopping access codes (the admin, the Chief Warden and deputy
+// wardens), and the limits on them (the admin). The Chief Warden can do what
+// the admin can, for any block. Same `{ ok }` result pattern as ./actions.ts.
 
 const wholeNumber = (what: string) =>
   z.number({ error: `Enter ${what}.` }).int(`Enter ${what}.`).min(1, `Enter ${what}.`);
@@ -36,27 +38,27 @@ export type CreateAccessCodeInput = z.infer<typeof createAccessCodeSchema>;
 export async function createAccessCode(
   input: CreateAccessCodeInput
 ): Promise<ActionResult<{ code: string }>> {
-  const user = await requireRole(["admin", "deputy_warden"]);
+  const user = await requireRole(["admin", "head_warden", "deputy_warden"]);
   try {
     const parsed = createAccessCodeSchema.parse(input);
-    const isAdmin = user.roles.includes("admin");
+    const anyBlock = coversAllBlocks(user);
     const limits = await getCodeLimits();
 
-    const maxMinutes = isAdmin ? limits.adminMaxDays * 24 * 60 : limits.deputyMaxHours * 60;
+    const maxMinutes = anyBlock ? limits.adminMaxDays * 24 * 60 : limits.deputyMaxHours * 60;
     if (parsed.minutes > maxMinutes) {
-      const longest = isAdmin
+      const longest = anyBlock
         ? countOf(limits.adminMaxDays, "day")
         : countOf(limits.deputyMaxHours, "hour");
       throw new Error(`A code can work for ${longest} at most.`);
     }
     if (
-      !isAdmin &&
+      !anyBlock &&
       (parsed.maxStudents === null || parsed.maxStudents > limits.deputyMaxStudents)
     ) {
       throw new Error(`A code can be for ${countOf(limits.deputyMaxStudents, "student")} at most.`);
     }
 
-    if (!isAdmin) {
+    if (!anyBlock) {
       const own = await getDeputyBlocks(user.uid);
       if (!parsed.hostelId || !own.includes(parsed.hostelId)) {
         throw new Error("You can only create codes for your own block.");
@@ -93,11 +95,11 @@ export async function createAccessCode(
 
 /** Stops a code at once. Deputy wardens can stop only the ones they created. */
 export async function stopAccessCode(code: string): Promise<ActionResult> {
-  const user = await requireRole(["admin", "deputy_warden"]);
+  const user = await requireRole(["admin", "head_warden", "deputy_warden"]);
   try {
     const ref = accessCodeRef(z.string().min(1).parse(code));
     const existing = (await ref.get()).data() as AccessCode | undefined;
-    if (!existing || (!user.roles.includes("admin") && existing.createdBy !== user.uid)) {
+    if (!existing || (!coversAllBlocks(user) && existing.createdBy !== user.uid)) {
       throw new Error("You can only stop codes that you created.");
     }
     if (!existing.stoppedAt) await ref.update({ stoppedAt: new Date().toISOString() });

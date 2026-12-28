@@ -98,7 +98,7 @@ export async function getPendingOnboardingUser(): Promise<{ uid: string; email: 
  * user's role is not in `allowed`. Otherwise returns the verified
  * `UserProfile` so the page can use it directly.
  */
-export async function requireRole(allowed: UserRole[]): Promise<UserProfile> {
+export async function requireRole(allowed: readonly UserRole[]): Promise<UserProfile> {
   const user = await getCurrentUser();
   if (!user || !hasAnyRole(user.roles, allowed)) {
     redirect("/login");

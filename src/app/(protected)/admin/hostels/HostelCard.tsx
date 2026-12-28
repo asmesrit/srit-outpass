@@ -5,7 +5,7 @@ import type { Hostel, WardenAssignment } from "@/lib/types";
 import { AddNamesForm } from "../AddNamesForm";
 import { RemoveButton } from "../RemoveButton";
 
-/** One block: its chief warden, and each floor with its deputy warden. */
+/** One block: its associate warden, and each floor with its deputy warden. */
 export function HostelCard({
   hostel,
   assignments,
@@ -16,7 +16,7 @@ export function HostelCard({
   assignments: WardenAssignment[];
   wardenNames: Map<string, string>;
 }) {
-  const chiefs = assignments.filter((a) => a.level === "chief_warden");
+  const associates = assignments.filter((a) => a.level === "chief_warden");
   const deputies = assignments.filter((a) => a.level === "deputy_warden");
   const floors = hostel.floors ?? [];
 
@@ -35,8 +35,8 @@ export function HostelCard({
       </div>
 
       <div className="mt-3 text-sm">
-        <p className="text-xs text-text-secondary">Chief Warden</p>
-        <Wardens assignments={chiefs} names={wardenNames} missing="No chief warden" />
+        <p className="text-xs text-text-secondary">Associate Warden</p>
+        <Wardens assignments={associates} names={wardenNames} missing="No associate warden" />
       </div>
 
       <p className="mt-4 text-xs text-text-secondary">Floors and Deputy Wardens</p>

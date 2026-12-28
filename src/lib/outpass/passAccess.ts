@@ -2,8 +2,10 @@ import "server-only";
 
 import { adminDb } from "@/lib/firebase/admin";
 import { formatDateTime } from "@/lib/formatDate";
-import { needsTutor } from "@/lib/outpass/leave";
+import { isAcademicStaffOf, isLeaveApprover } from "@/lib/academics";
+import { BEFORE_WARDENS, leaveStepOf, needsTutor } from "@/lib/outpass/leave";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { coversAllBlocks, hasAnyRole } from "@/lib/roles";
 import { getTutorUidsForClass, isTutorResponsibleFor } from "@/lib/tutor/routing";
 import { getWardenUidsFor, listWardenLeaves } from "@/lib/warden/routing";
 import type { Outpass, UserProfile } from "@/lib/types";
@@ -12,11 +14,11 @@ import type { Outpass, UserProfile } from "@/lib/types";
 // pass page shows; every action checks again by itself before changing anything.
 
 export type PassAction =
+  | "leave"
   | "slot"
   | "verify"
-  | "tutor"
   | "deputy"
-  | "chief"
+  | "associate"
   | "extension"
   | "override"
   | "exit"
@@ -35,8 +37,9 @@ export async function getPassAccess(user: UserProfile, outpass: Outpass): Promis
   const has = (role: UserProfile["roles"][number]) => user.roles.includes(role);
   const { status, studentSnapshot: s } = outpass;
   const actions = new Set<PassAction>();
-  let canView = has("admin") || has("security");
-  let showParentPhone = has("admin");
+  const anyBlock = coversAllBlocks(user);
+  let canView = anyBlock || has("security");
+  let showParentPhone = anyBlock;
 
   // Only passes made before the hostel was stored on them need the profile.
   const hostelId =
@@ -46,35 +49,44 @@ export async function getPassAccess(user: UserProfile, outpass: Outpass): Promis
       | undefined)?.hostelId;
   const place = hostelId ? { hostelId, year: s.year, floor: s.floor } : null;
   const isWarden = async (level: "deputy_warden" | "chief_warden") =>
-    has("admin") ||
+    anyBlock ||
     (has(level) && !!place && (await getWardenUidsFor(place, level)).includes(user.uid));
-  const [isDeputy, isChief] = await Promise.all([isWarden("deputy_warden"), isWarden("chief_warden")]);
+  const [isDeputy, isAssociate] = await Promise.all([isWarden("deputy_warden"), isWarden("chief_warden")]);
   const isTutor =
     has("admin") || (has("tutor") && (await isTutorResponsibleFor(user.uid, s.className, s.year)));
 
-  if (isDeputy || isChief || isTutor) {
+  const isAcademic =
+    (has("academic_coordinator") || has("hod")) &&
+    outpass.isLeave === true &&
+    (await isAcademicStaffOf(user.uid, s));
+
+  if (isDeputy || isAssociate || isTutor || isAcademic) {
     canView = true;
     showParentPhone = true;
   }
-  if ((isDeputy || isChief) && status === "PENDING_SLOT") actions.add("slot");
-  if ((isDeputy || isChief) && status === "SLOT_ALLOTTED") actions.add("verify");
-  if (
-    isTutor &&
-    needsTutor(outpass) &&
-    ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED"].includes(status)
-  ) {
-    actions.add("tutor");
+  if ((isDeputy || isAssociate) && status === "PENDING_SLOT") actions.add("slot");
+  if ((isDeputy || isAssociate) && status === "SLOT_ALLOTTED") actions.add("verify");
+  const leaveStep = leaveStepOf(outpass);
+  if (leaveStep && (has("admin") || (await isLeaveApprover(user, leaveStep, outpass)))) {
+    actions.add("leave");
   }
   if (isDeputy && (status === "PARENT_VERIFIED" || status === "TUTOR_APPROVED")) {
     const waitsForTutor =
       needsTutor(outpass) && (await getTutorUidsForClass(s.className, s.year)).length > 0;
     if (!waitsForTutor) actions.add("deputy");
   }
-  if (isChief && status === "DEPUTY_WARDEN_APPROVED") actions.add("chief");
+  if (isAssociate && status === "DEPUTY_WARDEN_APPROVED") actions.add("associate");
   if (isDeputy && outpass.extensionRequest?.status === "pending") actions.add("extension");
   if (
     has("admin") &&
-    ["PENDING_SLOT", "SLOT_ALLOTTED", "PARENT_VERIFIED", "TUTOR_APPROVED", "DEPUTY_WARDEN_APPROVED"].includes(status)
+    [
+      ...BEFORE_WARDENS,
+      "PENDING_SLOT",
+      "SLOT_ALLOTTED",
+      "PARENT_VERIFIED",
+      "TUTOR_APPROVED",
+      "DEPUTY_WARDEN_APPROVED",
+    ].includes(status)
   ) {
     actions.add("override");
   }
@@ -104,14 +116,23 @@ async function refusalFor(user: UserProfile): Promise<string> {
   if (leave) {
     return `${leave.substituteName} is handling your students until ${formatDateTime(leave.endsAt)}.`;
   }
-  return user.roles.includes("print_shop")
-    ? "This pass hasn't been sent to the print shop."
+  if (user.roles.includes("print_shop")) return "This pass hasn't been sent to the print shop.";
+  return hasAnyRole(user.roles, ["academic_coordinator", "hod"])
+    ? "Only leave requests of your own department's students come to you."
     : "This student isn't assigned to you.";
 }
 
 /** What a request is waiting for, in words. */
 export function waitingFor(outpass: Outpass): string {
   switch (outpass.status) {
+    case "PENDING_TUTOR":
+      return "Leave: waiting for the class tutor to call the parent and approve.";
+    case "PENDING_AC":
+      return `Leave: waiting for the Academic Coordinator${
+        outpass.leaveForm ? `, ${outpass.leaveForm.acName}` : ""
+      }.`;
+    case "PENDING_HOD":
+      return "Leave: waiting for the HOD.";
     case "PENDING_SLOT":
       return "Waiting for a warden to set the parent call time.";
     case "SLOT_ALLOTTED":
@@ -124,7 +145,7 @@ export function waitingFor(outpass: Outpass): string {
         ? "Leave: waiting for the class tutor, then the deputy warden."
         : "Waiting for the deputy warden's approval.";
     case "DEPUTY_WARDEN_APPROVED":
-      return "Waiting for the chief warden's approval.";
+      return "Waiting for the associate warden's approval.";
     case "PASS_ISSUED":
       return `Approved. The student can leave from ${formatDateTime(outpass.leavingDateTime)}.`;
     case "OUT":

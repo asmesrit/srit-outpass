@@ -1,6 +1,6 @@
 # Setting up the daily backup on the server PC
 
-This is done **once**. Afterwards the server PC saves an Excel file of all Outpass data every night at 11:59 PM by itself.
+This is done **once**. Afterwards the server PC saves all Outpass data every night at 11:59 PM by itself, as an Excel file and a JSON file.
 
 ## Before you start
 
@@ -36,22 +36,29 @@ This is done **once**. Afterwards the server PC saves an Excel file of all Outpa
 
 Each morning, open the **Daily Backup** page.
 
-| Night | Last backup is about 11:59 PM | File has that night's date |
+| Night | Last backup is about 11:59 PM | Both files have that night's date |
 |---|---|---|
 | 1 | ☐ | ☐ |
 | 2 | ☐ | ☐ |
 | 3 | ☐ | ☐ |
 
-On the second evening, shut the PC down before 11:59 PM and start it the next morning. The missed file should appear within about an hour of starting.
+On the second evening, shut the PC down before 11:59 PM and start it the next morning. The missed files should appear within about an hour of starting.
 
 ## What is saved
 
-One file per night, such as `Outpass_2026-12-28.xlsx`. **Each file holds everything so far**, on these sheets: Passes, Students, Staff, Hostels, Wardens, Substitutes, Departments and Tutors.
+Two files per night. **Each one holds everything so far.**
+
+| File | Use it for |
+|---|---|
+| `Outpass_2026-12-28.xlsx` | Reading and printing in Excel |
+| `Outpass_2026-12-28.json` | Putting the data back into a database. It holds every detail of each record |
+
+Both hold these lists: Passes, Students, Staff, Hostels, Wardens, Substitutes, Departments, First-Year HOD, Tutors, imported students who haven't signed in yet, and invited staff.
 
 - Signature pictures and passwords are not included.
-- Notifications older than 30 days are deleted from the app after each backup, to save space. They are not in the file.
-- Old passes that the admin removes from the app stay in the later Excel files.
-- The app has no button for putting a backup back. The full records are kept in `Program\data`, so a developer can do it.
+- Notifications older than 30 days are deleted from the app after each backup, to save space. They are not in the files.
+- Old passes that the admin removes from the app stay in the later backup files.
+- The app has no button for putting a backup back. A developer can do it from the JSON file.
 
 ## Keep it safe
 
@@ -59,6 +66,7 @@ The files hold students' and parents' phone numbers.
 
 - Only administrators of the PC can open the folder. Windows may ask you to press **Continue**.
 - Keep a second copy on another drive. If the PC's disk fails, passes already removed from the app exist only in these files.
+- The JSON files grow through the year. The app warns the admin when the PC has less than 10 GB free. You can then move older files to another drive, but keep the newest ones.
 - Never delete the **Program** folder, and never share the backup key.
 
 ## If something goes wrong

@@ -96,7 +96,7 @@ export function StudentDetailsForm({
     hostelId && floor && year
       ? names(wardensFor(lists.wardenAssignments, place, "deputy_warden"))
       : "Choose the year, block and floor";
-  const chief =
+  const associate =
     hostelId && year
       ? names(wardensFor(lists.wardenAssignments, place, "chief_warden"))
       : "Choose the year and block";
@@ -247,7 +247,7 @@ export function StudentDetailsForm({
         className="grid grid-cols-1 gap-3 rounded-md bg-surface p-4 text-sm sm:col-span-2 sm:grid-cols-3"
       >
         <Person label="Deputy Warden" name={deputy} />
-        <Person label="Chief Warden" name={chief} />
+        <Person label="Associate Warden" name={associate} />
         <Person label="Class Tutor" name={tutor} />
       </dl>
 

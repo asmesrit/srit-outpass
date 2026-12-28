@@ -3,17 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateUserRoles } from "@/lib/admin/actions";
-import { ROLE_LABELS, formatRoles } from "@/lib/roles";
+import { ROLE_LABELS, STAFF_ROLES, formatRoles } from "@/lib/roles";
 import type { UserRole } from "@/lib/types";
-
-const EDITABLE_ROLES: UserRole[] = [
-  "tutor",
-  "deputy_warden",
-  "chief_warden",
-  "security",
-  "print_shop",
-  "admin",
-];
 
 export function EditRolesControl({ uid, roles }: { uid: string; roles: UserRole[] }) {
   const router = useRouter();
@@ -64,7 +55,7 @@ export function EditRolesControl({ uid, roles }: { uid: string; roles: UserRole[
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {EDITABLE_ROLES.map((role) => (
+        {STAFF_ROLES.map((role) => (
           <label key={role} className="flex items-center gap-1 text-xs text-text-primary">
             <input
               type="checkbox"

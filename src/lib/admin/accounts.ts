@@ -2,6 +2,7 @@ import "server-only";
 
 import type { DocumentSnapshot, Query } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { STAFF_ROLES } from "@/lib/roles";
 import type { Hostel, UserProfile } from "@/lib/types";
 
 // Loads the admin's Users page a part at a time. With 800 students, loading
@@ -37,17 +38,15 @@ async function loadPage(query: Query, after: string | undefined): Promise<Accoun
   };
 }
 
+export async function getAdminUids(): Promise<string[]> {
+  const snap = await users().where("roles", "array-contains", "admin").select().get();
+  return snap.docs.map((doc) => doc.id);
+}
+
 /** Everyone with a staff role, by name. There are only ever a few dozen. */
 export async function listStaff(): Promise<UserProfile[]> {
   const snap = await users()
-    .where("roles", "array-contains-any", [
-      "tutor",
-      "deputy_warden",
-      "chief_warden",
-      "security",
-      "print_shop",
-      "admin",
-    ])
+    .where("roles", "array-contains-any", [...STAFF_ROLES])
     .get();
   return snap.docs.map(toUser).sort(byName);
 }
@@ -90,15 +89,33 @@ export async function countStudentsWithoutHostel(hostels: Hostel[]): Promise<num
  * capitals and with Capitalised Words.
  */
 export async function searchAccounts(text: string): Promise<UserProfile[]> {
+  return (await accountsStartingWith(text, ACCOUNTS_PER_PAGE)).users.slice(0, ACCOUNTS_PER_PAGE);
+}
+
+// Enough that a warden's own students are rarely crowded out by others'.
+const STUDENTS_PER_SEARCH = 50;
+
+/** The same for approved students only. `cutOff` means that more would have matched. */
+export async function searchStudentAccounts(
+  text: string
+): Promise<{ students: UserProfile[]; cutOff: boolean }> {
+  const { users: found, cutOff } = await accountsStartingWith(text, STUDENTS_PER_SEARCH);
+  return { students: found.filter((u) => u.roles.includes("student") && !u.approval), cutOff };
+}
+
+async function accountsStartingWith(
+  text: string,
+  limit: number
+): Promise<{ users: UserProfile[]; cutOff: boolean }> {
   const typed = text.trim().replace(/\s+/g, " ");
-  if (!typed) return [];
+  if (!typed) return { users: [], cutOff: false };
 
   const lower = typed.toLowerCase();
   const upper = typed.toUpperCase();
-  const capitalised = lower.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  const capitalised = lower.replace(/(^|[\s.])\S/g, (c) => c.toUpperCase());
 
   const startsWith = (field: string, value: string) =>
-    users().orderBy(field).startAt(value).endAt(`${value}\uf8ff`).limit(ACCOUNTS_PER_PAGE).get();
+    users().orderBy(field).startAt(value).endAt(`${value}\uf8ff`).limit(limit).get();
 
   const snaps = await Promise.all([
     ...[...new Set([typed, lower, upper])].map((v) => startsWith("registerNumber", v)),
@@ -108,5 +125,8 @@ export async function searchAccounts(text: string): Promise<UserProfile[]> {
 
   const found = new Map<string, UserProfile>();
   snaps.forEach((snap) => snap.docs.forEach((doc) => found.set(doc.id, toUser(doc))));
-  return [...found.values()].sort(byName).slice(0, ACCOUNTS_PER_PAGE);
+  return {
+    users: [...found.values()].sort(byName),
+    cutOff: snaps.some((snap) => snap.size === limit),
+  };
 }

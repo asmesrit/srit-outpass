@@ -6,11 +6,12 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { formatDateTime, isPastTime } from "@/lib/formatDate";
 import { notifyUsers } from "@/lib/notifications";
+import { coversAllBlocks } from "@/lib/roles";
 import { getAssignedLevels, markAssignmentsChanged } from "@/lib/warden/routing";
 import type { UserProfile, WardenLeave } from "@/lib/types";
 
 // A warden going away hands their work to a substitute for a set time. The
-// admin can do it for them, e.g. in an emergency.
+// admin or the Chief Warden can do it for them, e.g. in an emergency.
 
 const time = (what: string) =>
   z
@@ -34,10 +35,10 @@ const leaveSchema = z
 export type WardenLeaveInput = z.input<typeof leaveSchema>;
 
 export async function createWardenLeave(input: WardenLeaveInput): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden", "chief_warden", "admin"]);
+  const user = await requireRole(["deputy_warden", "chief_warden", "head_warden", "admin"]);
   try {
     const leave = leaveSchema.parse(input);
-    if (leave.wardenUid !== user.uid && !user.roles.includes("admin")) {
+    if (leave.wardenUid !== user.uid && !coversAllBlocks(user)) {
       throw new Error("You can only choose a substitute for yourself.");
     }
 
@@ -89,8 +90,8 @@ export async function createWardenLeave(input: WardenLeaveInput): Promise<Action
     });
     if (leave.wardenUid !== user.uid) {
       await notifyUsers([leave.wardenUid], {
-        title: "The admin chose your substitute",
-        body: `${substitute.name} will handle your students ${when}.`,
+        title: "A substitute was chosen for you",
+        body: `${user.name} chose ${substitute.name} to handle your students ${when}.`,
         data: { url: "/staff/substitute" },
       });
     }
@@ -102,15 +103,15 @@ export async function createWardenLeave(input: WardenLeaveInput): Promise<Action
 
 /** Ends a leave now, or cancels one that hasn't started. */
 export async function endWardenLeave(id: string): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden", "chief_warden", "admin"]);
+  const user = await requireRole(["deputy_warden", "chief_warden", "head_warden", "admin"]);
   try {
     const ref = adminDb.collection("wardenLeaves").doc(z.string().min(1).parse(id));
     const leave = await adminDb.runTransaction(async (tx) => {
       const leave = (await tx.get(ref)).data() as WardenLeave | undefined;
       const now = new Date().toISOString();
       if (!leave || leave.endsAt <= now) throw new Error("This leave is already over.");
-      if (leave.wardenUid !== user.uid && !user.roles.includes("admin")) {
-        throw new Error("Only the warden or the admin can end this.");
+      if (leave.wardenUid !== user.uid && !coversAllBlocks(user)) {
+        throw new Error("Only the warden, the Chief Warden or the admin can end this.");
       }
       if (leave.startsAt > now) tx.delete(ref);
       else tx.update(ref, { endsAt: now });

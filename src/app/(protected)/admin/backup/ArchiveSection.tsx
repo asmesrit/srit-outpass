@@ -57,7 +57,7 @@ export function ArchiveSection() {
       <div className="mt-3 space-y-4 rounded-lg border border-surface-border bg-surface-card p-5 text-sm shadow-sm">
         <p className="text-text-primary">
           Frees up space in the database. Only finished passes that are already in the backup are
-          removed. They stay in the Excel files, but no longer show in the app, and can&apos;t be put
+          removed. They stay in the backup files, but no longer show in the app, and can&apos;t be put
           back from here.
         </p>
         <div className="flex flex-wrap items-end gap-3">

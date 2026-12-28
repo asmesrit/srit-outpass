@@ -6,11 +6,12 @@ import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { EXTENSION_CUTOFF_HOURS, extensionRequestDeadline } from "@/lib/outpass/extension";
 import { formatDateTime, isPastTime } from "@/lib/formatDate";
+import { coversAllBlocks } from "@/lib/roles";
 import type { AcademicYear, ExtensionRequest, Outpass, UserProfile } from "@/lib/types";
 
 // Lets a student push back an already-issued pass's return time (e.g. an
 // exam got postponed) without cancelling and re-applying. Deputy-warden-
-// approved only — the chief warden is notified either way but never acts.
+// approved only — the associate warden is notified either way but never acts.
 // Same {ok,error} result pattern and same re-fetch-and-revalidate-
 // server-side approach as wardenActions.ts/studentActions.ts.
 
@@ -110,9 +111,9 @@ export async function requestExtension(
         data: { url: "/warden/dashboard" },
       });
     }
-    const chiefWardenUids = await getWardenUidsFor(place, "chief_warden");
-    if (chiefWardenUids.length > 0) {
-      await notifyUsers(chiefWardenUids, {
+    const associateUids = await getWardenUidsFor(place, "chief_warden");
+    if (associateUids.length > 0) {
+      await notifyUsers(associateUids, {
         title: "Extension requested (FYI)",
         body: `${outpass.studentSnapshot.name} (${outpass.passCode}) requested more time — deputy warden will decide.`,
         data: { url: `/staff/pass/${outpassId}` },
@@ -129,7 +130,7 @@ export async function decideExtension(
   outpassId: string,
   decision: "approved" | "declined"
 ): Promise<ActionResult> {
-  const user = await requireRole(["deputy_warden", "admin"]);
+  const user = await requireRole(["deputy_warden", "head_warden", "admin"]);
   try {
     const outpass = await getOutpassOrThrow(outpassId);
     if (outpass.extensionRequest?.status !== "pending") {
@@ -145,8 +146,7 @@ export async function decideExtension(
     const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
 
     const responsible =
-      user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
+      coversAllBlocks(user) || (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
     if (!responsible) {
       throw new Error("You are not assigned to this student's hostel, year or floor.");
     }
@@ -189,11 +189,11 @@ export async function decideExtension(
       data: { url: `/student/pass/${outpassId}` },
     });
 
-    const chiefWardenUids = await getWardenUidsFor(place, "chief_warden");
-    if (chiefWardenUids.length > 0) {
-      await notifyUsers(chiefWardenUids, {
+    const associateUids = await getWardenUidsFor(place, "chief_warden");
+    if (associateUids.length > 0) {
+      await notifyUsers(associateUids, {
         title: `Extension ${decision}`,
-        body: `${outpass.studentSnapshot.name}'s (${outpass.passCode}) extension request was ${decision} by the deputy warden.`,
+        body: `${outpass.studentSnapshot.name}'s (${outpass.passCode}) extension request was ${decision}.`,
         data: { url: `/staff/pass/${outpassId}` },
       });
     }

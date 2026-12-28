@@ -52,7 +52,7 @@ export function RequestExtensionForm({ outpassId }: { outpassId: string }) {
     <div className="rounded-md border border-surface-border bg-surface p-3">
       <p className="text-sm font-medium text-text-primary">Request more time</p>
       <p className="mt-1 text-xs text-text-secondary">
-        Goes to your deputy warden for approval. Your chief warden is notified too.
+        Goes to your deputy warden for approval. Your associate warden is notified too.
       </p>
       <div className="mt-2">
         <label htmlFor="newReturn" className="mb-1 block text-xs font-medium text-text-primary">

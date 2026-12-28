@@ -3,18 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createStaffAccount } from "@/lib/admin/actions";
-import type { StaffRole } from "@/lib/admin/actions";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@/lib/roles";
 import type { AcademicYear, Department } from "@/lib/types";
 import { ClassOptions } from "@/components/ClassOptions";
 
-const ROLE_OPTIONS: StaffRole[] = [
-  "tutor",
-  "deputy_warden",
-  "chief_warden",
-  "security",
-  "print_shop",
-];
+// Someone is made an admin in the list of accounts, not here.
+const ROLE_OPTIONS = STAFF_ROLES.filter((role) => role !== "admin");
 
 const YEAR_OPTIONS: AcademicYear[] = ["1", "2", "3", "4"];
 

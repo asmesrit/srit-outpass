@@ -136,9 +136,10 @@ async function main() {
     hostelIds: [hostelId],
   });
 
-  const chiefWarden = await ensureUser(auth, "chiefwarden@outpass.asmesrit.com", "Chief Warden");
+  // The Associate Warden: this role's id is still "chief_warden" (see UserRole in types.ts).
+  const chiefWarden = await ensureUser(auth, "chiefwarden@outpass.asmesrit.com", "Associate Warden");
   await setClaimAndProfile(auth, db, chiefWarden.uid, ["chief_warden"], {
-    name: "Chief Warden",
+    name: "Associate Warden",
     email: chiefWarden.email,
     phone: "9000000007",
     hostelIds: [hostelId],
@@ -165,7 +166,7 @@ async function main() {
     phone: "9000000011",
   });
 
-  // 1st year -> Wardens A & B ; 2nd year -> Wardens B & C ; Chief Warden covers every year.
+  // 1st year -> Wardens A & B ; 2nd year -> Wardens B & C ; the Associate Warden covers every year.
   await assign(db, hostelId, wardenA.uid, "1", "deputy_warden");
   await assign(db, hostelId, wardenB.uid, "1", "deputy_warden");
   await assign(db, hostelId, wardenB.uid, "2", "deputy_warden");

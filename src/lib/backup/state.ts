@@ -4,7 +4,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyUsers } from "@/lib/notifications";
 
-// The nightly Excel backup. A small program on the college's server PC
+// The nightly backup, saved as an Excel and a JSON file. A small program on the college's server PC
 // (backup-program/) reads the data through /api/backup with a key the admin
 // creates, then reports here that the file was saved. The security rules don't
 // open the `backup` collection to anyone; only this server uses it.
@@ -17,6 +17,7 @@ export interface BackupState {
   lastSuccessAt?: string; // ISO timestamp
   // Every pass changed before this moment is in the backup.
   coveredTo?: string; // ISO timestamp
+  // The names of the Excel and the JSON file.
   file?: string;
   passes?: number;
   computer?: string;

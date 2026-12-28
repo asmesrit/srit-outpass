@@ -5,6 +5,7 @@ import { renderToStream } from "@react-pdf/renderer";
 import type { DocumentProps } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
+import { ALL_ROLES } from "@/lib/roles";
 import { adminDb } from "@/lib/firebase/admin";
 import { OutpassPdfDocument } from "@/lib/pdf/OutpassPdfDocument";
 import { withSignatureImages } from "@/lib/signatures";
@@ -27,15 +28,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ outpassId: string }> }
 ) {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "print_shop",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   const { outpassId } = await params;
 

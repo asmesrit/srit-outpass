@@ -6,6 +6,9 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { listHostels, matchHostel } from "@/lib/hostels";
 import { notifyUsers } from "@/lib/notifications";
+import { getLeaveRoute } from "@/lib/academics";
+import { daysBetween, leaveDatesProblem, leaveFormSchema } from "@/lib/outpass/leaveForm";
+import { notifyWardensOfRequest } from "@/lib/outpass/notifyWardens";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
@@ -13,10 +16,10 @@ import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
 import { isPastTime } from "@/lib/formatDate";
 import { signatureForSigning } from "@/lib/signatures";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
-import { getWardenUidsFor } from "@/lib/warden/routing";
 import { findUnresolvedLateReturn, isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import type {
   AcademicYear,
+  LeaveDefaults,
   Outpass,
   OutpassStatus,
   StudentSnapshot,
@@ -24,8 +27,14 @@ import type {
 
 const createOutpassSchema = z
   .object({
-    reason: z.string().trim().min(1, "Please provide a reason for leaving"),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "Please provide a reason for leaving")
+      .max(500, "Keep the reason under 500 letters"),
     isLeave: z.boolean({ error: "Choose whether this is an outpass or leave" }),
+    // The leave form as it was typed. See ./leaveForm.ts.
+    leaveForm: leaveFormSchema.nullable().default(null),
     // Stored in one format, because lists compare and sort these as text.
     leavingDateTime: z
       .string()
@@ -55,7 +64,7 @@ const createOutpassSchema = z
     }
   );
 
-export type CreateOutpassInput = z.infer<typeof createOutpassSchema>;
+export type CreateOutpassInput = z.input<typeof createOutpassSchema>;
 
 export type CreateOutpassResult =
   | { ok: true; id: string }
@@ -103,6 +112,9 @@ export async function createOutpass(
     }
 
     const parsed = createOutpassSchema.parse(input);
+    if (parsed.isLeave && !parsed.leaveForm) {
+      throw new Error("Fill in the leave form to request leave.");
+    }
 
     if (
       !user.hostelId ||
@@ -130,6 +142,17 @@ export async function createOutpass(
       await adminDb.collection("users").doc(user.uid).update({ hostelId: hostel.id });
     }
 
+    const leave = parsed.isLeave && parsed.leaveForm ? parsed.leaveForm : null;
+    const problem =
+      leave && leaveDatesProblem(leave, parsed.leavingDateTime, parsed.enteringDateTimeExpected);
+    if (problem) throw new Error(`${problem.message}.`);
+    // Checked before a pass number is used up.
+    const route = leave ? await getLeaveRoute(user.className, user.year) : null;
+    const coordinator = route?.coordinators.find((c) => c.uid === leave?.acUid);
+    if (leave && !coordinator) {
+      throw new Error("Choose your Academic Coordinator from the list.");
+    }
+
   const passCode = await reserveNextPassCode();
   const now = new Date().toISOString();
 
@@ -152,10 +175,21 @@ export async function createOutpass(
     studentSnapshot,
     reason: parsed.reason,
     isLeave: parsed.isLeave,
+    ...(leave && route && coordinator
+      ? {
+          leaveForm: {
+            ...leave,
+            department: route.department,
+            acName: coordinator.name,
+            days: daysBetween(leave.fromDate, leave.toDate),
+            studentPhone: user.phone,
+          },
+        }
+      : {}),
     leavingDateTime: parsed.leavingDateTime,
     enteringDateTimeExpected: parsed.enteringDateTimeExpected,
     enteringDateTimeActual: null,
-    status: "PENDING_SLOT",
+    status: leave ? "PENDING_TUTOR" : "PENDING_SLOT",
     phase: 1,
     slotAllottedBy: null,
     slotAllottedAt: null,
@@ -174,44 +208,45 @@ export async function createOutpass(
     updatedAt: now,
   };
 
-  const docRef = await adminDb.collection("outpasses").add(newOutpass);
+  const docRef = adminDb.collection("outpasses").doc();
+  const batch = adminDb.batch();
+  batch.create(docRef, newOutpass);
+  if (leave) {
+    // Filled in for them the next time.
+    const { acUid, parentName, address, emergencyName, emergencyPhone } = leave;
+    const { transportToCity, transportToDestination } = leave;
+    batch.update(adminDb.collection("users").doc(user.uid), {
+      leaveDefaults: {
+        acUid,
+        parentName,
+        address,
+        emergencyName,
+        emergencyPhone,
+        transportToCity,
+        transportToDestination,
+      } satisfies LeaveDefaults,
+    });
+  }
+  await batch.commit();
 
-  // Notify the wardens responsible for this student (either level — whoever
-  // allots slots) that a new request is waiting on them.
-  try {
-    const place = { hostelId: hostel.id, year: user.year as AcademicYear, floor: user.floor };
-    const uids = new Set([
-      ...(await getWardenUidsFor(place, "deputy_warden")),
-      ...(await getWardenUidsFor(place, "chief_warden")),
-    ]);
-
-    if (uids.size > 0) {
-      await notifyUsers([...uids], {
-        title: parsed.isLeave ? "New leave request" : "New outpass request",
-        body: `${user.name} requested ${parsed.isLeave ? "leave" : "an outpass"}`,
-        data: { url: "/warden/dashboard" },
-      });
-    }
-  } catch (err) {
-    // Notification failures must never block the request from being created.
-    console.error("createOutpass: failed to notify wardens", err);
+  if (!leave) {
+    await notifyWardensOfRequest(
+      user.name,
+      { hostelId: hostel.id, year: user.year as AcademicYear, floor: user.floor },
+      false
+    );
+    return { ok: true, id: docRef.id };
   }
 
-  // Only leave needs the tutor. They can act the moment it is submitted,
-  // before or after the parent call. The tutor is whoever is assigned to this
-  // student's class (see src/lib/tutor/routing.ts).
+  // Leave goes to the class tutor first (see ./leave.ts).
   try {
-    const tutorUids = parsed.isLeave
-      ? await getTutorUidsForClass(user.className!, user.year as AcademicYear)
-      : [];
-    if (tutorUids.length > 0) {
-      await notifyUsers(tutorUids, {
-        title: "New leave request",
-        body: `${user.name} is awaiting your approval`,
-        data: { url: `/staff/pass/${docRef.id}` },
-      });
-    }
+    await notifyUsers(await getTutorUidsForClass(user.className, user.year as AcademicYear), {
+      title: "New leave request",
+      body: `${user.name} is waiting for your approval. Please call the parent first.`,
+      data: { url: `/staff/pass/${docRef.id}` },
+    });
   } catch (err) {
+    // The request itself is already saved.
     console.error("createOutpass: failed to notify tutor", err);
   }
 

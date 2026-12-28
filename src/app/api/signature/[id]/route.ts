@@ -2,11 +2,22 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { hasAnyRole } from "@/lib/roles";
 import type { StoredSignature } from "@/lib/signatures";
+import type { UserRole } from "@/lib/types";
+
+const APPROVERS: UserRole[] = [
+  "tutor",
+  "academic_coordinator",
+  "hod",
+  "deputy_warden",
+  "chief_warden",
+  "head_warden",
+  "admin",
+];
 
 /**
  * Serves one stored signature image (see src/lib/signatures.ts). Only its
- * owner, and the wardens and admin whose screens show the approval chain, may
- * see it.
+ * owner, and the staff whose screens show the approval chain, may see it. An id
+ * can't be guessed: it ends in a fingerprint of the image.
  *
  * The browser may keep a copy but must ask before each use ("no-cache" plus
  * an ETag), so a copy can't be opened by the next person to sign in on the
@@ -21,7 +32,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Ids are "{owner's uid}_{hash}".
   const allowed =
     id.slice(0, id.lastIndexOf("_")) === user.uid ||
-    hasAnyRole(user.roles, ["admin", "deputy_warden", "chief_warden"]);
+    hasAnyRole(user.roles, APPROVERS);
   if (!allowed) return new Response("Not found", { status: 404 });
 
   const caching = { "Cache-Control": "private, no-cache", ETag: `"${id}"` };

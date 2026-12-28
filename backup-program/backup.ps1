@@ -1,9 +1,12 @@
-# Saves the Outpass app's data as an Excel file. Windows Task Scheduler runs it
-# at 11:59 PM, and every hour in case that run was missed. It needs nothing
-# installed: only the PowerShell 5.1 that comes with Windows.
+# Saves the Outpass app's data as an Excel file and a JSON file. Windows Task
+# Scheduler runs it at 11:59 PM, and every hour in case that run was missed. It
+# needs nothing installed: only the PowerShell 5.1 that comes with Windows.
 #
-#   <folder>\Outpass_2026-12-28.xlsx   the backups, each with all the data
-#   <folder>\Program\data              the passes so far, and full records (raw)
+#   <folder>\Outpass_2026-12-28.xlsx   for reading, with all the data so far
+#   <folder>\Outpass_2026-12-28.json   the same data as full records, for
+#                                      putting back into a database
+#   <folder>\Program\data              the passes so far, so that each night
+#                                      only the changes have to be fetched
 #   <folder>\Program\backup.log        what happened
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
@@ -24,11 +27,12 @@ trap { Write-Log "FAILED $($_.Exception.Message)"; exit 1 }
 
 # --- Is a backup due? --------------------------------------------------------
 $started = Get-Date
-$state = @{ lastGood = $null; coveredTo = ''; passes = -1 }
+# How many passes the last Excel and JSON files held.
+$state = @{ lastGood = $null; coveredTo = ''; passes = -1; records = -1 }
 if (Test-Path -LiteralPath $stateFile) {
   try {
     $saved = [IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
-    $state = @{ lastGood = $saved.lastGood; coveredTo = $saved.coveredTo; passes = $saved.passes }
+    $state = @{ lastGood = $saved.lastGood; coveredTo = $saved.coveredTo; passes = $saved.passes; records = $saved.records }
   } catch { Write-Log 'NOTE state.json could not be read (perhaps after a power cut), so everything is fetched again' }
 }
 $forced = Test-Path -LiteralPath $runNowFile
@@ -40,7 +44,7 @@ if (-not $forced -and $state.lastGood -and
 $day = if ($forced -or -not $state.lastGood) { $started } else { $due }
 
 # --- Talking to the site ------------------------------------------------------
-Add-Type -AssemblyName System.Security, System.IO.Compression, System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Security, System.IO.Compression, System.IO.Compression.FileSystem, System.Runtime.Serialization
 $settings = [IO.File]::ReadAllText((Join-Path $program 'settings.json')) | ConvertFrom-Json
 $key = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect(
     [IO.File]::ReadAllBytes((Join-Path $program 'key.dat')), $null, 'LocalMachine'))
@@ -134,10 +138,48 @@ function Test-Workbook([string]$path, $sheets) {
   } finally { $zip.Dispose() }
 }
 
+# --- Writing JSON -------------------------------------------------------------
+# One list per sheet, one record per line. The records come from the site as
+# finished JSON, so they are written as they are.
+function Save-Json([string]$path, $sheets, [string]$coveredTo) {
+  $writer = New-Object IO.StreamWriter $path, $false, $utf8
+  try {
+    $writer.Write("{`n`"app`": `"Outpass`",`n`"savedAt`": `"$($started.ToString('yyyy-MM-ddTHH:mm:sszzz'))`",`n`"coveredTo`": `"$coveredTo`"")
+    foreach ($sheet in $sheets) {
+      $writer.Write(",`n`"$($sheet.name)`": [")
+      $between = "`n"
+      foreach ($record in $sheet.records.Values) { $writer.Write($between); $writer.Write($record); $between = ",`n" }
+      $writer.Write("`n]")
+    }
+    $writer.Write("`n}`n")
+  } finally { $writer.Dispose() }
+}
+
+# Reads the finished file from start to end, which fails if any of it isn't
+# valid JSON, and counts the records.
+function Test-Json([string]$path, $sheets) {
+  $stream = [IO.File]::OpenRead($path)
+  $reader = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonReader($stream, [Xml.XmlDictionaryReaderQuotas]::Max)
+  $counts = @{}
+  $list = ''
+  try {
+    while ($reader.Read()) {
+      if ($reader.NodeType -ne 'Element') { continue }
+      if ($reader.Depth -eq 1) { $list = $reader.LocalName; $counts[$list] = 0 }
+      elseif ($reader.Depth -eq 2) { $counts[$list]++ }
+    }
+  } finally { $reader.Dispose(); $stream.Dispose() }
+  foreach ($sheet in $sheets) {
+    if ($counts[$sheet.name] -ne $sheet.records.Count) { throw "The saved JSON file is damaged ($($sheet.title))." }
+  }
+}
+
 # --- The backup ---------------------------------------------------------------
 function Get-Sheet($sheet) {
   $rows = New-Object Collections.Specialized.OrderedDictionary
+  $records = New-Object Collections.Specialized.OrderedDictionary
   $store = Join-Path $data "$($sheet.name).csv"
+  $recordStore = Join-Path $data "$($sheet.name).jsonl"
   $since = ''
   if ($sheet.keepOld -and (Test-Path -LiteralPath $store)) {
     foreach ($old in Import-Csv -LiteralPath $store -Encoding UTF8) {
@@ -145,29 +187,31 @@ function Get-Sheet($sheet) {
       # A column added to the app later is blank for older rows.
       $rows[$old.'#id'] = [string[]]@(foreach ($name in $sheet.columns) { if ($fields[$name]) { $fields[$name].Value } else { '' } })
     }
+    if (Test-Path -LiteralPath $recordStore) {
+      foreach ($line in [IO.File]::ReadLines($recordStore)) {
+        # A line cut short by a power cut is left out, and so noticed below.
+        if ($line -match '^\{"id":"([^"]+)".*\}$') { $records[$matches[1]] = $line }
+      }
+    }
     # Ask only for changes, but only if nothing is missing from the copy here;
     # otherwise everything is fetched again.
-    if ($state.coveredTo -and $rows.Count -eq $state.passes) {
+    if ($state.coveredTo -and $rows.Count -eq $state.passes -and $records.Count -eq $state.records) {
       # Ten minutes of overlap for changes that were being saved at the time.
       $since = ([DateTimeOffset]::Parse($state.coveredTo, [Globalization.CultureInfo]::InvariantCulture)).UtcDateTime.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ss.fff'Z'")
-    } elseif ($state.coveredTo) { Write-Log "NOTE The saved copy was incomplete ($($rows.Count) of $($state.passes) passes), so everything was fetched again" }
+    } elseif ($state.coveredTo) { Write-Log "NOTE The saved copy was incomplete ($($rows.Count) of $($state.passes) passes, $($records.Count) of $($state.records) records), so everything was fetched again" }
   }
 
-  $raw = Join-Path $data "$($sheet.name).raw.new"
-  $rawWriter = New-Object IO.StreamWriter $raw, $false, $utf8
   $after = ''
-  try {
-    do {
-      $page = Invoke-Site "?sheet=$($sheet.name)&since=$([Uri]::EscapeDataString($since))&after=$([Uri]::EscapeDataString($after))" $null
-      foreach ($row in @($page.rows)) {
-        $rows[$row.id] = [string[]]@($row.cells)
-        $rawWriter.WriteLine($row.raw)
-      }
-      $after = $page.next
-    } while ($after)
-  } finally { $rawWriter.Dispose() }
+  do {
+    $page = Invoke-Site "?sheet=$($sheet.name)&since=$([Uri]::EscapeDataString($since))&after=$([Uri]::EscapeDataString($after))" $null
+    foreach ($row in @($page.rows)) {
+      $rows[$row.id] = [string[]]@($row.cells)
+      $records[$row.id] = $row.raw
+    }
+    $after = $page.next
+  } while ($after)
 
-  @{ name = $sheet.name; title = $sheet.title; keepOld = $sheet.keepOld; columns = @($sheet.columns); byId = $rows; rows = @($rows.Values); raw = $raw; store = $store }
+  @{ name = $sheet.name; title = $sheet.title; keepOld = $sheet.keepOld; columns = @($sheet.columns); byId = $rows; rows = @($rows.Values); records = $records; store = $store; recordStore = $recordStore }
 }
 
 function Save-Store($sheet) {
@@ -179,6 +223,20 @@ function Save-Store($sheet) {
     foreach ($id in $sheet.byId.Keys) { $writer.WriteLine((& $quote (@($id) + $sheet.byId[$id]))) }
   } finally { $writer.Dispose() }
   Move-Item -LiteralPath $new -Destination $sheet.store -Force
+  [IO.File]::WriteAllLines("$($sheet.recordStore).new", [string[]]@($sheet.records.Values), $utf8)
+  Move-Item -LiteralPath "$($sheet.recordStore).new" -Destination $sheet.recordStore -Force
+}
+
+# Gives a finished file its name for the day, and returns that name.
+function Move-IntoPlace([string]$temp, [string]$ending) {
+  $name = "Outpass_$($day.ToString('yyyy-MM-dd'))$ending"
+  try { Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force }
+  catch {
+    # Today's file is open in Excel.
+    $name = "Outpass_$($day.ToString('yyyy-MM-dd'))_$($started.ToString('HHmm'))$ending"
+    Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force
+  }
+  $name
 }
 
 function Invoke-Backup {
@@ -186,45 +244,45 @@ function Invoke-Backup {
   $info = Invoke-Site '' $null
   $sheets = @(foreach ($sheet in $info.sheets) { Get-Sheet $sheet })
 
-  $name = "Outpass_$($day.ToString('yyyy-MM-dd')).xlsx"
-  $temp = Join-Path $program 'new.xlsx'
-  Save-Workbook $temp $sheets
-  Test-Workbook $temp $sheets
-  try { Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force }
-  catch {
-    # Today's file is open in Excel.
-    $name = "Outpass_$($day.ToString('yyyy-MM-dd'))_$($started.ToString('HHmm')).xlsx"
-    Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force
-  }
+  $tempExcel = Join-Path $program 'new.xlsx'
+  $tempJson = Join-Path $program 'new.json'
+  Save-Workbook $tempExcel $sheets
+  Test-Workbook $tempExcel $sheets
+  Save-Json $tempJson $sheets $info.now
+  Test-Json $tempJson $sheets
+  $names = @(
+    Move-IntoPlace $tempExcel '.xlsx'
+    Move-IntoPlace $tempJson '.json'
+  )
 
-  foreach ($sheet in $sheets) {
-    if ($sheet.keepOld) {
-      Save-Store $sheet
-      # Changed passes get a file of their own each day; the rest is replaced.
-      $target = Join-Path $data "$($sheet.name)-$($started.ToString('yyyy-MM-dd-HHmmss')).jsonl"
-    } else { $target = Join-Path $data "$($sheet.name).jsonl" }
-    Move-Item -LiteralPath $sheet.raw -Destination $target -Force
-  }
-  $passes = @($sheets | Where-Object { $_.name -eq 'passes' })[0].rows.Count
-  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $state.lastGood; coveredTo = $info.now; passes = $passes } | ConvertTo-Json), $utf8)
+  foreach ($sheet in $sheets) { if ($sheet.keepOld) { Save-Store $sheet } }
+  $passSheet = @($sheets | Where-Object { $_.name -eq 'passes' })[0]
+  $passes = $passSheet.rows.Count
+  $records = $passSheet.records.Count
+  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $state.lastGood; coveredTo = $info.now; passes = $passes; records = $records } | ConvertTo-Json), $utf8)
 
-  $warning = ''
+  $warnings = @()
   if ($settings.secondFolder) {
     # Copying to a folder that is gone would quietly make a file with its name.
     try {
       if (-not (Test-Path -LiteralPath $settings.secondFolder -PathType Container)) { throw "not found" }
-      Copy-Item -LiteralPath (Join-Path $folder $name) -Destination $settings.secondFolder -Force
-    } catch { $warning = "The second copy could not be saved in $($settings.secondFolder)."; Write-Log "WARNING $warning" }
+      foreach ($name in $names) { Copy-Item -LiteralPath (Join-Path $folder $name) -Destination $settings.secondFolder -Force }
+    } catch { $warnings += "The second copy could not be saved in $($settings.secondFolder)." }
   }
+  # Only if the copy in Program\data was lost after passes were removed from the app.
+  if ($records -lt $passes) { $warnings += "$($passes - $records) old passes are in the Excel file but not in the JSON file. Keep the older JSON files." }
+  $free = (New-Object IO.DriveInfo $folder).AvailableFreeSpace
+  if ($free -lt 10GB) { $warnings += "The backup PC has only $([Math]::Floor($free / 1GB)) GB free. Move older backup files to another drive." }
+  foreach ($warning in $warnings) { Write-Log "WARNING $warning" }
 
-  $report = @{ action = 'saved'; file = $name; passes = $passes; coveredTo = $info.now; computer = $env:COMPUTERNAME }
-  if ($warning) { $report.warning = $warning }
+  $report = @{ action = 'saved'; file = ($names -join ' and '); passes = $passes; coveredTo = $info.now; computer = $env:COMPUTERNAME }
+  if ($warnings) { $report.warning = $warnings -join ' ' }
   [void](Invoke-Site '' $report)
 
   # Only now is it finished; until here, the next hourly run starts again.
-  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $started.ToString('s'); coveredTo = $info.now; passes = $passes } | ConvertTo-Json), $utf8)
+  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $started.ToString('s'); coveredTo = $info.now; passes = $passes; records = $records } | ConvertTo-Json), $utf8)
   if (Test-Path -LiteralPath $runNowFile) { Remove-Item -LiteralPath $runNowFile -Force }
-  Write-Log "SAVED $name with $passes passes"
+  Write-Log "SAVED $($names -join ' and ') with $passes passes"
 }
 
 try {

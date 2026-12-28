@@ -2,11 +2,49 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { isPastTime, toInputValue } from "@/lib/formatDate";
 import { floorLabel } from "@/lib/names";
 import { findUnresolvedLateReturn } from "@/lib/outpass/lateness";
+import { getMyLeaveRoute } from "@/lib/outpass/leaveActions";
+import { toLeaveFormInput } from "@/lib/outpass/leaveForm";
+import type { Outpass } from "@/lib/types";
 import { NewOutpassForm } from "./NewOutpassForm";
 
-export default async function NewOutpassPage() {
+/** A rejected leave request of this student, ready to be corrected. */
+async function getRejectedLeave(id: string | undefined, uid: string) {
+  if (!id || !/^[\w-]+$/.test(id)) return undefined;
+  const outpass = (await adminDb.collection("outpasses").doc(id).get()).data() as
+    | Outpass
+    | undefined;
+  if (outpass?.studentId !== uid || outpass.status !== "CLOSED_REJECTED" || !outpass.leaveForm) {
+    return undefined;
+  }
+  const result = await getMyLeaveRoute();
+  const leave = toLeaveFormInput(outpass.leaveForm);
+  const coordinators = result.ok ? result.route.coordinators : [];
+  // Times that have gone have to be chosen again.
+  const stillAhead = (iso: string) => (isPastTime(iso) ? "" : toInputValue(new Date(iso)));
+  return {
+    route: result.ok ? result.route : null,
+    routeError: result.ok ? null : result.error,
+    values: {
+      type: "leave" as const,
+      reason: outpass.reason,
+      leavingDateTime: stillAhead(outpass.leavingDateTime),
+      enteringDateTimeExpected: stillAhead(outpass.enteringDateTimeExpected),
+      leave: {
+        ...leave,
+        acUid: coordinators.some((c) => c.uid === leave.acUid) ? leave.acUid : "",
+      },
+    },
+  };
+}
+
+export default async function NewOutpassPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ again?: string }>;
+}) {
   const user = await requireRole(["student"]);
 
   if (user.approval) redirect("/student");
@@ -18,7 +56,7 @@ export default async function NewOutpassPage() {
   if (unresolvedLate) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-8">
-        <h1 className="text-2xl font-semibold text-text-primary">New Outpass Request</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">New Request</h1>
         <div className="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-6 text-amber-900">
           <p className="text-sm font-semibold">You returned late without explaining why.</p>
           <p className="mt-1 text-sm">
@@ -36,6 +74,8 @@ export default async function NewOutpassPage() {
     );
   }
 
+  const again = await getRejectedLeave((await searchParams).again, user.uid);
+
   let hostelName = user.hostelId ?? "—";
   if (user.hostelId) {
     const hostelSnap = await adminDb
@@ -48,11 +88,10 @@ export default async function NewOutpassPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text-primary">
-        New Outpass Request
+        New Request
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
-        Review your details below and fill in the reason and timing for your
-        outpass.
+        Check your details below, then choose an outpass or leave.
       </p>
 
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
@@ -107,7 +146,7 @@ export default async function NewOutpassPage() {
       </section>
 
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
-        <NewOutpassForm />
+        <NewOutpassForm leaveDefaults={user.leaveDefaults ?? {}} again={again} />
       </section>
     </div>
   );

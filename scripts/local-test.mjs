@@ -10,9 +10,16 @@ import { crc32, deflateSync } from "node:zlib";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import {
+  DEPARTMENTS,
+  FIRST_YEAR_HOD_UID,
+  PASSWORD,
+  STAFF,
+  STUDENTS,
+  TUTOR_CLASSES,
+} from "./test-accounts.mjs";
 
 const PROJECT_ID = "demo-srit-outpass";
-const PASSWORD = "Outpass-Local-26";
 const PORT = process.env.PORT ?? "3000";
 
 const isLocal = (host) => /^(127\.0\.0\.1|localhost):\d+$/.test(host ?? "");
@@ -61,7 +68,7 @@ function sampleSignature(seed) {
 
 let people = 0;
 async function addPerson(uid, email, roles, name, extra = {}) {
-  people++;
+  const number = ++people; // kept, because students are added at the same time
   await auth.createUser({ uid, email, password: PASSWORD, displayName: name });
   await auth.setCustomUserClaims(uid, { roles });
   await db
@@ -72,48 +79,13 @@ async function addPerson(uid, email, roles, name, extra = {}) {
       email,
       roles,
       name,
-      phone: `90000000${String(people).padStart(2, "0")}`,
+      phone: `90000000${String(number).padStart(2, "0")}`,
       active: true,
-      signatureUrl: sampleSignature(people % 6),
+      signatureUrl: sampleSignature(number % 6),
       fcmTokens: [],
       createdAt: new Date().toISOString(),
       ...extra,
     });
-}
-
-const addStudent = (registerNumber, name, place) =>
-  addPerson(
-    `student-${registerNumber}`,
-    `${registerNumber.toLowerCase()}@outpass.test`,
-    ["student"],
-    name,
-    { registerNumber, parentPhone: "9000000099", ...place }
-  );
-
-// Ten students for each deputy warden, five on each of two floors. Their
-// classes are ones the test tutor looks after.
-const STUDENT_GROUPS = [
-  { first: 101, hostelId: "boys-a", floors: ["Ground", "1"], className: "CSE A", year: "2" },
-  { first: 201, hostelId: "boys-a", floors: ["2", "3"], className: "CSE A", year: "2" },
-  { first: 301, hostelId: "girls-a", floors: ["Ground", "1"], className: "ECE A", year: "1" },
-];
-
-async function addStudentGroups() {
-  for (const { first, hostelId, floors, className, year } of STUDENT_GROUPS) {
-    await Promise.all(
-      Array.from({ length: 10 }, (_, i) => {
-        const floor = floors[i < 5 ? 0 : 1];
-        const room = String((i % 5) + 1).padStart(2, "0");
-        return addStudent(`TEST${first + i}`, `Test Student ${first + i}`, {
-          className,
-          year,
-          hostelId,
-          floor,
-          roomNo: floor === "Ground" ? `G-${room}` : `${floor}${room}`,
-        });
-      })
-    );
-  }
 }
 
 async function addSampleData() {
@@ -126,8 +98,8 @@ async function addSampleData() {
       floors: ["Ground", "1", "2", "3"],
     }),
     add("hostels", "girls-a", { name: "Girls Block A", type: "girls", floors: ["Ground", "1"] }),
-    add("departments", "cse", { name: "CSE", classes: ["CSE A", "CSE B"] }),
-    add("departments", "ece", { name: "ECE", classes: ["ECE A"] }),
+    ...DEPARTMENTS.map(({ id, ...department }) => add("departments", id, department)),
+    add("config", "academics", { firstYearHodUid: FIRST_YEAR_HOD_UID }),
     add("config", "appSettings", {
       currentPhase: 1,
       slotDurationMinutes: 15,
@@ -135,37 +107,12 @@ async function addSampleData() {
     }),
   ]);
 
-  await addPerson("admin", "admin@outpass.test", ["admin"], "Test Admin");
-  await addPerson("chief", "chiefwarden@outpass.test", ["chief_warden"], "Test Chief Warden");
-  await addPerson("deputy1", "deputy1@outpass.test", ["deputy_warden"], "Test Deputy One");
-  await addPerson("deputy2", "deputy2@outpass.test", ["deputy_warden"], "Test Deputy Two");
-  await addPerson("deputy3", "deputy3@outpass.test", ["deputy_warden"], "Test Deputy Three");
-  await addPerson("tutor", "tutor@outpass.test", ["tutor"], "Test Tutor");
-  await addPerson("security", "security@outpass.test", ["security"], "Test Security");
-  await addPerson("printshop", "printshop@outpass.test", ["print_shop"], "Test Print Shop");
-  await addStudent("TEST001", "Test Student One", {
-    className: "CSE A",
-    year: "2",
-    hostelId: "boys-a",
-    floor: "Ground",
-    roomNo: "G-12",
-  });
-  await addStudent("TEST002", "Test Student Two", {
-    className: "CSE A",
-    year: "2",
-    hostelId: "boys-a",
-    floor: "2",
-    roomNo: "204",
-  });
-  await addStudent("TEST003", "Test Student Three", {
-    className: "ECE A",
-    year: "1",
-    hostelId: "girls-a",
-    floor: "1",
-    roomNo: "108",
-    signatureUrl: null,
-  });
-  await addStudentGroups();
+  for (const { uid, email, roles, name } of STAFF) await addPerson(uid, email, roles, name);
+  await Promise.all(
+    STUDENTS.map(({ uid, email, name, ...details }) =>
+      addPerson(uid, email, ["student"], name, { parentPhone: "9000000099", ...details })
+    )
+  );
 
   const warden = (id, wardenUid, hostelId, level, floors) =>
     add("wardenAssignments", id, {
@@ -176,13 +123,12 @@ async function addSampleData() {
       ...(floors ? { floors } : {}),
     });
   await Promise.all([
-    warden("w1", "chief", "boys-a", "chief_warden"),
-    warden("w2", "chief", "girls-a", "chief_warden"),
+    warden("w1", "associate", "boys-a", "chief_warden"),
+    warden("w2", "associate", "girls-a", "chief_warden"),
     warden("w3", "deputy1", "boys-a", "deputy_warden", ["Ground", "1"]),
     warden("w4", "deputy2", "boys-a", "deputy_warden", ["2", "3"]),
     warden("w5", "deputy3", "girls-a", "deputy_warden"),
-    add("tutorAssignments", "t1", { tutorUid: "tutor", className: "CSE A", year: "2" }),
-    add("tutorAssignments", "t2", { tutorUid: "tutor", className: "ECE A", year: "1" }),
+    ...TUTOR_CLASSES.map((c, i) => add("tutorAssignments", `t${i + 1}`, { tutorUid: "tutor", ...c })),
   ]);
 }
 
@@ -191,18 +137,12 @@ console.log(`
 ------------------------------------------------------------
   Test data is ready. Password for every account: ${PASSWORD}
 
-  Admin                   admin@outpass.test
-  Chief Warden            chiefwarden@outpass.test
-  Deputy Warden (G, 1)    deputy1@outpass.test
-  Deputy Warden (2, 3)    deputy2@outpass.test
-  Deputy Warden (Girls)   deputy3@outpass.test
-  Tutor                   tutor@outpass.test
-  Security                security@outpass.test
-  Print Shop              printshop@outpass.test
+${STAFF.map((s) => `  ${s.label.padEnd(24)}${s.email}`).join("\n")}
   Students                TEST001, TEST002, TEST003
-    of Deputy Warden 1    TEST101 to TEST110
-    of Deputy Warden 2    TEST201 to TEST210
-    of Deputy Warden 3    TEST301 to TEST310
+    CSE, year 2           TEST101 to TEST110
+    IT, year 3            TEST201 to TEST210
+    MECH, year 2          TEST301 to TEST305
+    MECH, year 1          TEST306 to TEST310
 
   Open http://localhost:${PORT} when it says "Ready".
   Press Ctrl+C here to stop. The next start begins fresh.

@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { cache } from "react";
 import type { DocumentReference } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
+import { BEFORE_WARDENS } from "@/lib/outpass/leave";
 import {
   getOverduePasses,
   getPassesAwaitingExtension,
@@ -50,6 +51,9 @@ export async function isWardenResponsibleFor(
   return (await getWardenUidsFor(place, level)).includes(wardenUid);
 }
 
+/** Whose students a list is for: a warden's uid, or null for every block's. */
+type WardenUid = string | null;
+
 /**
  * Dashboard helper: returns every outpass with the given `status` whose
  * student `wardenUid` is responsible for.
@@ -57,8 +61,8 @@ export async function isWardenResponsibleFor(
  * `level` restricts which of the warden's assignments count, and MUST be
  * passed for any status whose approval action only checks one level
  * server-side (`TUTOR_APPROVED` -> approveAsDeputyWarden,
- * `DEPUTY_WARDEN_APPROVED` -> approveAsChiefWarden, both in
- * wardenActions.ts). Without it, a warden who covers one hostel as chief and a
+ * `DEPUTY_WARDEN_APPROVED` -> approveAsAssociateWarden, both in
+ * wardenActions.ts). Without it, a warden who covers one hostel as associate and a
  * different hostel as deputy would see (and get an active-looking "Sign &
  * Approve" button for) items they aren't actually authorized to act on — the
  * UI would show it, the server-side `isWardenResponsibleFor` check would then
@@ -70,7 +74,7 @@ export async function isWardenResponsibleFor(
  * getQueuedPasses in src/lib/outpass/livePasses.ts).
  */
 export async function getOutpassesForWarden(
-  wardenUid: string,
+  wardenUid: WardenUid,
   status: OutpassStatus | OutpassStatus[],
   level?: WardenLevel
 ): Promise<Outpass[]> {
@@ -89,7 +93,7 @@ export async function getOutpassesForWarden(
  * (extensions don't touch `status` at all until approved, so they'd never
  * show up in that list).
  */
-export async function getPendingExtensionsForWarden(wardenUid: string): Promise<Outpass[]> {
+export async function getPendingExtensionsForWarden(wardenUid: WardenUid): Promise<Outpass[]> {
   if (!(await hasAssignment(wardenUid, "deputy_warden"))) return [];
 
   return keepForWarden(await getPassesAwaitingExtension(), wardenUid, "deputy_warden");
@@ -198,7 +202,9 @@ export async function getPassesConcerningWarden(
     getPassesAwaitingExtension(maxAgeMs),
     getOverduePasses(maxAgeMs),
   ]);
-  return [...queued, ...extensions, ...overdue].filter(({ studentSnapshot: s }) => {
+  // Leave forms still with the department are none of the wardens' business yet.
+  const theirs = queued.filter((o) => !BEFORE_WARDENS.includes(o.status));
+  return [...theirs, ...extensions, ...overdue].filter(({ studentSnapshot: s }) => {
     // Can't tell without another read, so let it reload everyone.
     if (!s.hostelId) return true;
     const place: StudentPlace = { hostelId: s.hostelId, year: s.year, floor: s.floor };
@@ -208,7 +214,8 @@ export async function getPassesConcerningWarden(
   });
 }
 
-async function hasAssignment(wardenUid: string, level?: WardenLevel): Promise<boolean> {
+async function hasAssignment(wardenUid: WardenUid, level?: WardenLevel): Promise<boolean> {
+  if (wardenUid === null) return true;
   return (await listAssignments()).some(
     (a) => a.wardenUid === wardenUid && (!level || a.level === level)
   );
@@ -217,9 +224,10 @@ async function hasAssignment(wardenUid: string, level?: WardenLevel): Promise<bo
 /** The passes whose student this warden is responsible for. */
 async function keepForWarden(
   passes: Outpass[],
-  wardenUid: string,
+  wardenUid: WardenUid,
   level?: WardenLevel
 ): Promise<Outpass[]> {
+  if (wardenUid === null) return passes;
   const assignments = await listAssignments();
   const levels: WardenLevel[] = level ? [level] : ["deputy_warden", "chief_warden"];
 

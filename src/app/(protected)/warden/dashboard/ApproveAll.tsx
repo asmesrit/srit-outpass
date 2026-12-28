@@ -5,9 +5,9 @@ import Link from "next/link";
 import { StudentTickList, type TickListStudent } from "@/components/StudentTickList";
 import { countOf } from "@/lib/names";
 import { useReloadAfterChange } from "@/lib/ownChanges";
-import { approveManyAsChiefWarden } from "@/lib/outpass/wardenActions";
+import { approveManyAsAssociateWarden } from "@/lib/outpass/wardenActions";
 
-/** The chief warden's waiting requests: one button signs everyone ticked, which is all at first. */
+/** The associate warden's waiting requests: one button signs everyone ticked, which is all at first. */
 export function ApproveAll({ students }: { students: TickListStudent[] }) {
   const reload = useReloadAfterChange();
   // Stays as it is after approving, so someone held back isn't signed by the next press.
@@ -20,7 +20,7 @@ export function ApproveAll({ students }: { students: TickListStudent[] }) {
     if (!window.confirm(`Sign and approve ${countOf(chosen.length, "request")}?`)) return;
     setMessage(null);
     startTransition(async () => {
-      const result = await approveManyAsChiefWarden(chosen.map((s) => s.id));
+      const result = await approveManyAsAssociateWarden(chosen.map((s) => s.id));
       if (!result.ok) {
         setMessage({ ok: false, text: result.error });
         return;

@@ -16,8 +16,8 @@ import { notifyUser } from "@/lib/notifications";
 import type { StudentDetailsInput } from "@/lib/studentDetails";
 import type { StudentApproval, UserProfile } from "@/lib/types";
 
-// Approving, rejecting and correcting students, for the admin and for deputy
-// wardens within their own blocks.
+// Approving, rejecting and correcting students, for the admin and the Chief
+// Warden, and for deputy wardens within their own blocks.
 
 const NOT_YOURS = "You can only do this for students in your own block.";
 
@@ -27,7 +27,7 @@ async function decide(
   submittedAt: string,
   change: (now: string, staffUid: string) => Record<string, unknown>
 ): Promise<void> {
-  const staff = await requireRole(["admin", "deputy_warden"]);
+  const staff = await requireRole(["admin", "head_warden", "deputy_warden"]);
   const blockIds = await getManagedBlockIds(staff);
   const ref = adminDb.collection("users").doc(z.string().min(1).parse(uid));
   await adminDb.runTransaction(async (tx) => {
@@ -44,7 +44,7 @@ async function decide(
 }
 
 export async function approveStudent(uid: string, submittedAt: string): Promise<ActionResult> {
-  await requireRole(["admin", "deputy_warden"]);
+  await requireRole(["admin", "head_warden", "deputy_warden"]);
   try {
     await decide(uid, submittedAt, (now, staffUid) => ({
       approval: FieldValue.delete(),
@@ -73,7 +73,7 @@ export async function rejectStudent(
   submittedAt: string,
   reasonText: string
 ): Promise<ActionResult> {
-  await requireRole(["admin", "deputy_warden"]);
+  await requireRole(["admin", "head_warden", "deputy_warden"]);
   try {
     const reason = reasonSchema.parse(reasonText);
     await decide(uid, submittedAt, () => ({
@@ -99,7 +99,7 @@ export async function correctStudent(
   uid: string,
   input: StudentDetailsInput
 ): Promise<ActionResult> {
-  const staff = await requireRole(["admin", "deputy_warden"]);
+  const staff = await requireRole(["admin", "head_warden", "deputy_warden"]);
   try {
     const ref = adminDb.collection("users").doc(z.string().min(1).parse(uid));
     const [blockIds, { details, hostel }, passes] = await Promise.all([

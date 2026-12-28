@@ -5,7 +5,7 @@ import { requestParentPhoneChange } from "@/lib/auth/parentPhone";
 import { useReloadAfterChange } from "@/lib/ownChanges";
 import type { ParentPhoneRequest } from "@/lib/types";
 
-/** The student asks for a new number; the chief warden decides. */
+/** The student asks for a new number; the associate warden decides. */
 export function ParentPhoneForm({
   current,
   request,
@@ -39,16 +39,16 @@ export function ParentPhoneForm({
       </p>
       <p className="text-xs text-text-secondary">
         Your warden calls this number to verify an outpass. A new number is used only after the
-        chief warden accepts it.
+        associate warden accepts it.
       </p>
       {request?.status === "waiting" && (
         <p role="status" className="rounded-md bg-warning/10 px-3 py-2 text-sm text-text-primary">
-          <strong>{request.newPhone}</strong> is waiting for the chief warden.
+          <strong>{request.newPhone}</strong> is waiting for the associate warden.
         </p>
       )}
       {request?.status === "rejected" && (
         <p role="status" className="rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">
-          <strong>{request.newPhone}</strong> was not accepted. Please speak to the chief warden.
+          <strong>{request.newPhone}</strong> was not accepted. Please speak to the associate warden.
         </p>
       )}
       <div>
@@ -75,7 +75,7 @@ export function ParentPhoneForm({
         disabled={isPending}
         className="rounded-md bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
       >
-        {isPending ? "Sending…" : "Send to Chief Warden"}
+        {isPending ? "Sending…" : "Send to Associate Warden"}
       </button>
     </form>
   );

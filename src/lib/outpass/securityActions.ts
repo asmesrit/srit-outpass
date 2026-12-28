@@ -8,7 +8,7 @@ import { findOutpassByCode } from "@/lib/outpass/findPass";
 import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
-import type { AcademicYear, GateScan, OutpassStatus } from "@/lib/types";
+import type { GateScan, OutpassStatus } from "@/lib/types";
 
 type GateDirection = "exit" | "entry";
 
@@ -133,14 +133,8 @@ export async function recordGateScan(
 
     // The tutor only follows students on leave.
     if (outpass.isLeave) {
-      const studentSnap = await adminDb
-        .collection("users")
-        .doc(outpass.studentId)
-        .get();
-      const studentData = studentSnap.data();
-      const className = studentData?.className as string | undefined;
-      const year = (studentData?.year ?? outpass.studentSnapshot.year) as AcademicYear;
-      const tutorUids = className ? await getTutorUidsForClass(className, year) : [];
+      const { className, year } = outpass.studentSnapshot;
+      const tutorUids = await getTutorUidsForClass(className, year);
       if (tutorUids.length > 0) {
         await notifyUsers(tutorUids, {
           title: direction === "exit" ? "Student exited" : "Student returned",

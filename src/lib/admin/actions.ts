@@ -8,6 +8,7 @@ import { toActionResult, type ActionResult } from "@/lib/admin/result";
 import { listDepartments, resolveClass } from "@/lib/departments";
 import { listHostels } from "@/lib/hostels";
 import { syncPassLifecycle } from "@/lib/outpass/lifecycle";
+import { STAFF_ROLES } from "@/lib/roles";
 import type {
   AppSettings,
   OutpassStatus,
@@ -27,17 +28,6 @@ import type {
 // ---------------------------------------------------------------------
 // Staff accounts
 // ---------------------------------------------------------------------
-
-const STAFF_ROLES = [
-  "tutor",
-  "deputy_warden",
-  "chief_warden",
-  "security",
-  "print_shop",
-  "admin",
-] as const;
-
-export type StaffRole = (typeof STAFF_ROLES)[number];
 
 const tutorClassSchema = z.object({
   className: z.string().trim().min(1),
@@ -70,9 +60,8 @@ async function checkTutorClasses(classes: TutorClass[] | undefined): Promise<Tut
 export type CreateStaffAccountInput = z.infer<typeof createStaffAccountSchema>;
 
 /**
- * Provisions a new staff account (any mix of tutor / deputy_warden /
- * chief_warden / security / print_shop) with a password — for staff without
- * a college Google account (e.g. an outsourced print shop). Creates the
+ * Provisions a new staff account (any mix of staff roles) with a password —
+ * for staff without a college Google account (e.g. an outsourced print shop). Creates the
  * Firebase Auth user, sets their roles as a custom claim (defense-in-depth
  * for Firestore rules; the app's actual authorization reads the Firestore
  * doc directly, see requireRole()), and writes the matching `users/{uid}`
@@ -286,6 +275,9 @@ export async function updateAppSettings(input: UpdateAppSettingsInput): Promise<
 // PASS_ISSUED/OUT pass — the student is still out, which is exactly what
 // "active" should mean), in addition to its own dedicated stat.
 const ACTIVE_STATUSES: OutpassStatus[] = [
+  "PENDING_TUTOR",
+  "PENDING_AC",
+  "PENDING_HOD",
   "PENDING_SLOT",
   "SLOT_ALLOTTED",
   "PARENT_VERIFIED",
@@ -322,7 +314,7 @@ const ALL_STATUSES: OutpassStatus[] = [
  * counted, so this stays cheap however many passes there are.
  */
 export async function getInsightsSummary(): Promise<InsightsSummary> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   await syncPassLifecycle();
 
   const passes = adminDb.collection("outpasses");

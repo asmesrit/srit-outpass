@@ -1,11 +1,12 @@
 import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { formatDateTime } from "@/lib/formatDate";
-import type { ApprovalRecord, Outpass } from "@/lib/types";
+import { signerOf } from "@/lib/roles";
+import type { ApprovalRecord, Outpass, UserRole } from "@/lib/types";
 
 // Printable 3-copy outpass PDF, mirroring the original paper form's layout:
 // one "DEPUTY WARDEN COPY" and two identical "SECURITY GATE COPY" blocks
 // (leaving / entering), each carrying the same student details and a
-// four-box signature row (Student, Tutor, Deputy Warden, Associate/Chief
+// four-box signature row (Student, Tutor, Deputy Warden, Associate
 // Warden). Rendered server-side via `renderToStream` in
 // `src/app/api/pdf/[outpassId]/route.ts`.
 
@@ -148,7 +149,7 @@ function SignatureBox({
   role: string;
   name?: string;
   notNeeded?: boolean;
-  approval: { signatureUrl?: string | null; at?: string | null } | null;
+  approval: { signatureUrl?: string | null; at?: string | null; name?: string; inPlaceAs?: UserRole } | null;
 }) {
   const signatureUrl = approval?.signatureUrl ?? null;
   return (
@@ -164,7 +165,7 @@ function SignatureBox({
       <Text style={styles.signCaptionRole}>{role}</Text>
       <Text style={styles.signCaptionDetail}>
         {signatureUrl
-          ? `Signed by ${name ?? role} — ${formatDateTime(approval?.at ?? null)}`
+          ? `Signed by ${name ?? ((approval && signerOf(approval)) || role)} — ${formatDateTime(approval?.at ?? null)}`
           : notNeeded
             ? "Only for leave"
             : "Pending"}
@@ -187,7 +188,7 @@ function CopyBlock({
 
   const tutor: ApprovalRecord | null = outpass.tutorApproval;
   const deputy: ApprovalRecord | null = outpass.deputyWardenApproval;
-  const chief: ApprovalRecord | null = outpass.chiefWardenApproval;
+  const associate: ApprovalRecord | null = outpass.chiefWardenApproval;
 
   return (
     <View style={styles.copyBlock} wrap={false}>
@@ -230,7 +231,7 @@ function CopyBlock({
         />
         <SignatureBox role="Tutor" approval={tutor} notNeeded={!outpass.isLeave} />
         <SignatureBox role="Deputy Warden" approval={deputy} />
-        <SignatureBox role="Assoc./Chief Warden" approval={chief} />
+        <SignatureBox role="Associate Warden" approval={associate} />
       </View>
     </View>
   );

@@ -4,19 +4,18 @@ import type { OutpassStatus } from "@/lib/types";
 // Server actions MUST call assertTransition() before writing any `status`
 // change to Firestore so illegal jumps are rejected consistently everywhere.
 //
-// The tutor has no status of their own here, because only leave needs them
-// (see leave.ts). They can approve or reject leave at any point from
-// submission until the deputy warden acts, and approveAsDeputyWarden in
-// wardenActions.ts waits for them. A tutor's rejection closes the request.
-// An ordinary outpass never involves the tutor.
+// Leave starts with the student's department (see leave.ts):
+//   PENDING_TUTOR -> PENDING_AC -> PENDING_HOD -> PENDING_SLOT
+// and then goes on like any other request. An ordinary outpass starts at
+// PENDING_SLOT. Any of the three can reject, which closes the request.
 //
 // Happy path:
 //   DRAFT -> PENDING_SLOT -> SLOT_ALLOTTED -> PARENT_VERIFIED
 //   -> DEPUTY_WARDEN_APPROVED -> CHIEF_WARDEN_APPROVED -> PASS_ISSUED
 //   -> OUT -> RETURNED -> CLOSED_COMPLETED
-// (tutorApproval can be written at any point in PENDING_SLOT/SLOT_ALLOTTED/
-// PARENT_VERIFIED without ever appearing in the above — see
-// TUTOR_ACTIONABLE_STATUSES in wardenActions.ts.)
+// (Leave requested before the leave form was added started at PENDING_SLOT
+// too, and its tutorApproval can be written at any point up to
+// PARENT_VERIFIED without changing the status.)
 //
 // Decline/reject branches terminate into their CLOSED_* state directly, from
 // whichever of PENDING_SLOT/SLOT_ALLOTTED/PARENT_VERIFIED the request was at
@@ -34,7 +33,10 @@ import type { OutpassStatus } from "@/lib/types";
 // reached it under the old (pre tutor-gate-removal) logic can still be
 // carried forward by a warden — no action sets this status anymore.
 export const ALLOWED_TRANSITIONS: Record<OutpassStatus, OutpassStatus[]> = {
-  DRAFT: ["PENDING_SLOT", "CANCELLED"],
+  DRAFT: ["PENDING_SLOT", "PENDING_TUTOR", "CANCELLED"],
+  PENDING_TUTOR: ["PENDING_AC", "CLOSED_REJECTED", "CANCELLED"],
+  PENDING_AC: ["PENDING_HOD", "CLOSED_REJECTED", "CANCELLED"],
+  PENDING_HOD: ["PENDING_SLOT", "CLOSED_REJECTED", "CANCELLED"],
   PENDING_SLOT: ["SLOT_ALLOTTED", "CLOSED_REJECTED", "CANCELLED"],
   SLOT_ALLOTTED: ["PARENT_VERIFIED", "PARENT_DECLINED", "CLOSED_REJECTED", "CANCELLED"],
   PARENT_VERIFIED: ["DEPUTY_WARDEN_APPROVED", "CLOSED_REJECTED", "CANCELLED"],
@@ -86,4 +88,17 @@ export function generatePassCode(sequenceNumber: number): string {
   const year = new Date().getFullYear();
   const padded = String(sequenceNumber).padStart(6, "0");
   return `SRIT-${year}-${padded}`;
+}
+
+const ISSUED_STATUSES: readonly OutpassStatus[] = [
+  "PASS_ISSUED",
+  "OUT",
+  "OVERDUE",
+  "RETURNED",
+  "CLOSED_COMPLETED",
+];
+
+/** Whether the pass was issued, including those already used. */
+export function isIssued(status: OutpassStatus): boolean {
+  return ISSUED_STATUSES.includes(status);
 }

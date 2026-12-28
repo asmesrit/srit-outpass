@@ -2,6 +2,7 @@
 
 import { toActionResult, type ActionResult } from "@/lib/admin/result";
 import { requireRole } from "@/lib/auth/session";
+import { ALL_ROLES } from "@/lib/roles";
 import {
   PERSONAL_EMAIL_TAKEN,
   isLoginEmailOfAnother,
@@ -23,15 +24,7 @@ import type { UserProfile } from "@/lib/types";
  * the address is theirs: see confirmPersonalEmail below.
  */
 export async function setPersonalEmail(rawEmail: string): Promise<ActionResult<{ email: string }>> {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "print_shop",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   try {
     const email = personalEmailSchema.parse(rawEmail);

@@ -3,19 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createStaffInvite } from "@/lib/admin/actions";
-import type { StaffRole } from "@/lib/admin/actions";
-import { ROLE_LABELS } from "@/lib/roles";
+import { ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@/lib/roles";
 import type { AcademicYear, Department } from "@/lib/types";
 import { ClassOptions } from "@/components/ClassOptions";
-
-const ROLE_OPTIONS: StaffRole[] = [
-  "tutor",
-  "deputy_warden",
-  "chief_warden",
-  "security",
-  "print_shop",
-  "admin",
-];
 
 const YEAR_OPTIONS: AcademicYear[] = ["1", "2", "3", "4"];
 
@@ -115,7 +105,7 @@ export function InviteFacultyForm({ departments }: { departments: Department[] }
       <div className="sm:col-span-2">
         <span className="block text-sm font-medium text-text-primary">Access to grant</span>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-          {ROLE_OPTIONS.map((role) => (
+          {STAFF_ROLES.map((role) => (
             <label key={role} className="flex items-center gap-1.5 text-sm text-text-primary">
               <input
                 type="checkbox"

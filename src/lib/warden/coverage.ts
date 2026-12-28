@@ -24,7 +24,7 @@ export function coversFloor(assignment: Assignment, floor: string | undefined): 
 /**
  * The wardens responsible for a student at one level.
  *
- * Chief wardens cover the whole hostel. Deputy wardens may cover only some
+ * Associate wardens cover the whole hostel. Deputy wardens may cover only some
  * floors. If nobody covers the student's floor (none assigned yet, or an older
  * profile with a hand-typed floor), every deputy warden of that hostel and
  * year is responsible, so a request always reaches someone.
@@ -71,7 +71,7 @@ export function applyLeaves(
   return assignments.map((a) => ({ ...a, wardenUid: standIn(a.wardenUid) }));
 }
 
-/** The years that have nobody assigned, for a hostel's chief or one floor's deputy. */
+/** The years that have nobody assigned, for a hostel's associate warden or one floor's deputy. */
 export function yearsWithoutWarden(assignments: Assignment[]): AcademicYear[] {
   return YEARS.filter((year) => !assignments.some((a) => a.year === "all" || a.year === year));
 }

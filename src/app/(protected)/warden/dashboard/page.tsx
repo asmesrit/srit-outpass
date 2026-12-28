@@ -6,6 +6,7 @@ import {
   listWardenLeaves,
 } from "@/lib/warden/routing";
 import { PhoneChanges } from "@/components/PhoneChanges";
+import { StudentSearch } from "@/components/StudentSearch";
 import { listPhoneChanges } from "@/lib/auth/parentPhoneRequests";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
@@ -19,13 +20,15 @@ interface StatusGroup {
   key: string;
   status: OutpassStatus | OutpassStatus[];
   title: string;
+  /** For the Chief Warden, who can do any warden's step. */
+  chiefTitle?: string;
   description: string;
   // Which of the warden's assignment combos count for this group. Leave
   // undefined for statuses where either level may act (allotSlots /
   // markVerified both accept deputy_warden OR chief_warden) — but
   // PARENT_VERIFIED/DEPUTY_WARDEN_APPROVED are gated to exactly one level
-  // server-side (approveAsDeputyWarden / approveAsChiefWarden), so a warden
-  // covering one hostel as chief and a different one as deputy must not
+  // server-side (approveAsDeputyWarden / approveAsAssociateWarden), so a warden
+  // covering one hostel as associate and a different one as deputy must not
   // see the other level's items here (see getOutpassesForWarden's doc
   // comment in src/lib/warden/routing.ts).
   level?: "deputy_warden" | "chief_warden";
@@ -50,35 +53,38 @@ const DEPUTY_GROUPS: StatusGroup[] = [
     key: "PARENT_VERIFIED",
     status: ["PARENT_VERIFIED", "TUTOR_APPROVED"],
     title: "Needs your approval",
+    chiefTitle: "Needs a deputy warden's approval",
     description: "Parent verified — awaiting deputy warden sign-off.",
     level: "deputy_warden",
   },
 ];
 
-const CHIEF_GROUPS: StatusGroup[] = [
+const ASSOCIATE_GROUPS: StatusGroup[] = [
   {
     key: "DEPUTY_WARDEN_APPROVED",
     status: "DEPUTY_WARDEN_APPROVED",
     title: "Needs your final approval",
-    description: "Deputy warden has approved — awaiting chief warden sign-off.",
+    chiefTitle: "Needs an associate warden's final approval",
+    description: "Deputy warden has approved — awaiting associate warden sign-off.",
     level: "chief_warden",
   },
 ];
 
 export default async function WardenDashboardPage() {
-  const user = await requireRole(["deputy_warden", "chief_warden"]);
+  const user = await requireRole(["deputy_warden", "chief_warden", "head_warden"]);
   // A person can hold both warden levels at once (e.g. covering one hostel
-  // as deputy and another as chief) — show every queue that applies to
-  // them, not just one.
-  const groups = [
-    ...(user.roles.includes("deputy_warden") ? DEPUTY_GROUPS : []),
-    ...(user.roles.includes("chief_warden") ? CHIEF_GROUPS : []),
-  ];
+  // as deputy and another as associate) — show every queue that applies to
+  // them, not just one. The Chief Warden sees both, for every block.
+  const isChief = user.roles.includes("head_warden");
+  const isDeputy = isChief || user.roles.includes("deputy_warden");
+  const isAssociate = isChief || user.roles.includes("chief_warden");
+  const scope = isChief ? null : user.uid;
+  const groups = [...(isDeputy ? DEPUTY_GROUPS : []), ...(isAssociate ? ASSOCIATE_GROUPS : [])];
 
   const groupsWithOutpasses = await Promise.all(
     groups.map(async (group) => ({
       group,
-      outpasses: await getOutpassesForWarden(user.uid, group.status, group.level),
+      outpasses: await getOutpassesForWarden(scope, group.status, group.level),
     }))
   );
 
@@ -89,28 +95,31 @@ export default async function WardenDashboardPage() {
 
   const leaves = await listWardenLeaves();
 
-  const phoneChanges = user.roles.includes("chief_warden") ? await listPhoneChanges(user.uid) : [];
+  const phoneChanges = isAssociate ? await listPhoneChanges(scope) : [];
 
-  const pendingExtensions = user.roles.includes("deputy_warden")
-    ? await getPendingExtensionsForWarden(user.uid)
-    : [];
+  const pendingExtensions = isDeputy ? await getPendingExtensionsForWarden(scope) : [];
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <AutoRefresh view="warden" />
+      <AutoRefresh view={isChief ? "queue" : "warden"} />
       <h1 className="text-2xl font-semibold text-text-primary">
-        {user.roles.includes("chief_warden") && user.roles.includes("deputy_warden")
-          ? "Warden"
-          : user.roles.includes("chief_warden")
-            ? "Chief Warden"
-            : "Deputy Warden"}{" "}
+        {isChief
+          ? "Chief Warden"
+          : isAssociate && isDeputy
+            ? "Warden"
+            : isAssociate
+              ? "Associate Warden"
+              : "Deputy Warden"}{" "}
         Dashboard
       </h1>
       <p className="mt-1 text-sm text-text-secondary">
-        Welcome, {user.name}. Here&apos;s what&apos;s waiting on you.
+        Welcome, {user.name}. Here&apos;s what&apos;s waiting{" "}
+        {isChief ? "in every block" : "on you"}.
       </p>
 
       <LeaveNotices uid={user.uid} leaves={leaves} />
+
+      <StudentSearch />
 
       <div className="mt-6 space-y-6">
         {groupsWithOutpasses.map(({ group, outpasses }) => (
@@ -120,7 +129,9 @@ export default async function WardenDashboardPage() {
           >
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-text-primary">{group.title}</h2>
+                <h2 className="text-sm font-semibold text-text-primary">
+                  {(isChief && group.chiefTitle) || group.title}
+                </h2>
                 <p className="text-xs text-text-secondary">{group.description}</p>
               </div>
               <span className="rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
@@ -170,9 +181,9 @@ export default async function WardenDashboardPage() {
           </section>
         ))}
 
-        {user.roles.includes("chief_warden") && <PhoneChanges changes={phoneChanges} />}
+        {isAssociate && <PhoneChanges changes={phoneChanges} />}
 
-        {user.roles.includes("deputy_warden") && (
+        {isDeputy && (
           <section className="rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div>

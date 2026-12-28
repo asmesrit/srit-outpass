@@ -113,7 +113,7 @@ export function CreateWardenAssignmentForm({
           {(availableLevels.length > 0 ? availableLevels : ["deputy_warden", "chief_warden"]).map(
             (lvl) => (
               <option key={lvl} value={lvl}>
-                {lvl === "chief_warden" ? "Chief Warden" : "Deputy Warden"}
+                {lvl === "chief_warden" ? "Associate Warden" : "Deputy Warden"}
               </option>
             )
           )}

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireRole } from "@/lib/auth/session";
+import { ALL_ROLES } from "@/lib/roles";
 import { adminAuth } from "@/lib/firebase/admin";
 
 const setPasswordSchema = z.object({
@@ -18,14 +19,7 @@ export type SetPasswordResult = { ok: true } | { ok: false; error: string };
  * every time.
  */
 export async function setPassword(input: { password: string }): Promise<SetPasswordResult> {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   const parsed = setPasswordSchema.safeParse(input);
   if (!parsed.success) {

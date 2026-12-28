@@ -13,8 +13,8 @@ export default async function AdminBackupPage() {
 
   const facts = [
     ["Last backup", state.lastSuccessAt ? formatDateTime(state.lastSuccessAt) : "None yet"],
-    ["File", state.file ?? "—"],
-    ["Passes in the file", state.passes?.toLocaleString("en-IN") ?? "—"],
+    ["Files", state.file ?? "—"],
+    ["Passes saved", state.passes?.toLocaleString("en-IN") ?? "—"],
     ["Computer", state.computer ?? "—"],
   ];
 
@@ -22,8 +22,9 @@ export default async function AdminBackupPage() {
     <div className="mx-auto max-w-2xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text-primary">Daily Backup</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        The server PC saves an Excel file of all passes, students and staff every night at
-        11:59 PM. If it was off, it saves the file once it is back on.
+        Every night at 11:59 PM the server PC saves all passes, students and staff twice: as an
+        Excel file to read, and as a JSON file for putting the data back. If the PC was off, it
+        saves them once it is back on.
       </p>
 
       {late && (

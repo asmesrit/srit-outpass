@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth/session";
 import { personalEmailRef } from "@/lib/auth/studentRecords";
 import { adminDb } from "@/lib/firebase/admin";
 import { InstallAppSection } from "@/components/InstallAppSection";
-import { formatRoles } from "@/lib/roles";
+import { ALL_ROLES, formatRoles } from "@/lib/roles";
 import { ParentPhoneForm } from "./ParentPhoneForm";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
@@ -11,15 +11,7 @@ import { PersonalEmailForm } from "./PersonalEmailForm";
 import { SetPasswordForm } from "./SetPasswordForm";
 
 export default async function ProfilePage() {
-  const user = await requireRole([
-    "student",
-    "tutor",
-    "deputy_warden",
-    "chief_warden",
-    "security",
-    "print_shop",
-    "admin",
-  ]);
+  const user = await requireRole(ALL_ROLES);
 
   let hostelName: string | null = null;
   if (user.hostelId) {

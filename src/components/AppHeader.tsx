@@ -11,16 +11,20 @@ export interface NavItem {
   label: string;
 }
 
+const LEAVE_APPROVER_ITEMS: NavItem[] = [
+  { href: "/staff/scan", label: "Scan QR" },
+  { href: "/staff/leaves", label: "Leave Requests" },
+];
+
 const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
   student: [
     { href: "/student", label: "Dashboard" },
     { href: "/student/new", label: "New Request" },
     { href: "/student/history", label: "History" },
   ],
-  tutor: [
-    { href: "/staff/scan", label: "Scan QR" },
-    { href: "/tutor/queue", label: "Leave Requests" },
-  ],
+  tutor: LEAVE_APPROVER_ITEMS,
+  academic_coordinator: LEAVE_APPROVER_ITEMS,
+  hod: LEAVE_APPROVER_ITEMS,
   deputy_warden: [
     { href: "/staff/scan", label: "Scan QR" },
     { href: "/warden/dashboard", label: "Dashboard" },
@@ -33,6 +37,16 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
     { href: "/staff/substitute", label: "Substitute" },
+  ],
+  // Call times are allotted on the dashboard, which keeps this menu on one line.
+  head_warden: [
+    { href: "/staff/scan", label: "Scan QR" },
+    { href: "/warden/dashboard", label: "Dashboard" },
+    { href: "/staff/students", label: "Students" },
+    { href: "/staff/substitute", label: "Substitute" },
+    { href: "/admin/hostels", label: "Hostels" },
+    { href: "/admin/insights", label: "Insights" },
+    { href: "/admin/passes", label: "All Passes" },
   ],
   security: [
     { href: "/security/scan", label: "Scan QR" },

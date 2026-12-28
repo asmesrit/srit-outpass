@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
+import { STAFF_ROLES } from "@/lib/roles";
 import type { UserRole } from "@/lib/types";
 import { PassSearch } from "../PassSearch";
 import { StaffScanForm } from "./StaffScanForm";
@@ -7,13 +8,18 @@ import { StaffScanForm } from "./StaffScanForm";
 const LISTS: { role: UserRole; href: string; label: string }[] = [
   { role: "deputy_warden", href: "/warden/dashboard", label: "Open my dashboard" },
   { role: "chief_warden", href: "/warden/dashboard", label: "Open my dashboard" },
-  { role: "tutor", href: "/tutor/queue", label: "Open leave requests" },
+  { role: "head_warden", href: "/warden/dashboard", label: "Open my dashboard" },
+  { role: "tutor", href: "/staff/leaves", label: "Open leave requests" },
+  { role: "academic_coordinator", href: "/staff/leaves", label: "Open leave requests" },
+  { role: "hod", href: "/staff/leaves", label: "Open leave requests" },
   { role: "print_shop", href: "/print-shop/queue", label: "Open the print queue" },
+  { role: "head_warden", href: "/admin/passes", label: "Open all passes" },
   { role: "admin", href: "/admin/passes", label: "Open all passes" },
+  { role: "admin", href: "/staff/leaves", label: "Open leave requests" },
 ];
 
 export default async function StaffScanPage() {
-  const user = await requireRole(["tutor", "deputy_warden", "chief_warden", "print_shop", "admin"]);
+  const user = await requireRole(STAFF_ROLES.filter((role) => role !== "security"));
   const lists = LISTS.filter(
     (list, i) =>
       user.roles.includes(list.role) &&

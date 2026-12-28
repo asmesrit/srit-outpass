@@ -5,12 +5,11 @@ import { adminDb } from "@/lib/firebase/admin";
 import { findOutpassByCode } from "@/lib/outpass/findPass";
 import { getPassesLeavingToday, getQueuedPasses, getRecentGatePasses, PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import { getPassAccess } from "@/lib/outpass/passAccess";
-import type { Outpass, OutpassStatus, UserRole } from "@/lib/types";
+import { STAFF_ROLES } from "@/lib/roles";
+import type { Outpass, OutpassStatus } from "@/lib/types";
 
 // Scanning or searching for a pass. Both lead to /staff/pass/[id], which shows
 // everything about it and whatever this person can do next.
-
-const STAFF: UserRole[] = ["tutor", "deputy_warden", "chief_warden", "security", "print_shop", "admin"];
 
 export type LocateOutpassResult =
   | { ok: true; redirectUrl: string; message: string }
@@ -25,7 +24,7 @@ function failure(err: unknown): { ok: false; error: string } {
 
 /** Finds the pass in a scanned QR code. */
 export async function locateOutpassForStaff(code: string): Promise<LocateOutpassResult> {
-  const user = await requireRole(STAFF);
+  const user = await requireRole(STAFF_ROLES);
   try {
     const trimmed = code.trim();
     if (!trimmed) throw new Error("No code scanned.");
@@ -60,7 +59,7 @@ const MAX_RESULTS = 10;
  * which are already in memory.
  */
 export async function searchPasses(text: string): Promise<SearchPassesResult> {
-  const user = await requireRole(STAFF);
+  const user = await requireRole(STAFF_ROLES);
   try {
     const term = text.trim().replace(/\s+/g, " ");
     if (term.length < 2) throw new Error("Type a pass code, register number or name.");

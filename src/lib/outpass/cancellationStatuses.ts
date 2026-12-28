@@ -1,6 +1,6 @@
 import type { OutpassStatus } from "@/lib/types";
 
-// Once the chief warden has already signed off, cancelling means backing
+// Once the associate warden has already signed off, cancelling means backing
 // out of a trip everyone (tutor, parent, both wardens) already signed off
 // on — the student owes a reason at that point, not just a confirm click.
 // Shared between src/lib/outpass/studentActions.ts (cancelOutpass) and the

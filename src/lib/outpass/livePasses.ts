@@ -1,17 +1,20 @@
 import "server-only";
 
 import { cache } from "react";
-import type { Query } from "firebase-admin/firestore";
+import { FieldPath, type Query } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { getISTDayRange } from "@/lib/formatDate";
+import { BEFORE_WARDENS } from "@/lib/outpass/leave";
 import type { Outpass, OutpassStatus } from "@/lib/types";
 
 // The lists that staff keep open all day (approval queues, the gate's roster).
 //
-// Firestore's free plan allows 50,000 document reads a day, and re-reading a
+// Firestore's free plan allows 50,000 read units a day, and re-reading a
 // whole list on every refresh would use that up in a few busy hours. So the
 // server keeps each list in memory and, on each request, asks Firestore only
-// for passes changed since last time. Nothing here decides what anyone may
+// which passes have changed since last time. The index alone answers that, for
+// one unit however many there are; only passes this server hasn't got yet are
+// then read. Nothing here decides what anyone may
 // do: every action re-reads the pass itself before changing it.
 //
 // This relies on every change to a pass also setting its `updatedAt`.
@@ -27,6 +30,7 @@ export const PASS_LIST_FIELDS = [
   "status",
   "reason",
   "isLeave",
+  "leaveForm",
   "leavingDateTime",
   "enteringDateTimeExpected",
   "enteringDateTimeActual",
@@ -57,17 +61,68 @@ const OVERLAP_MS = 30 * 1000;
 // One look at what has changed brings every list on this server up to date.
 const updaters: ((changed: Outpass[]) => void)[] = [];
 let syncedAt = 0;
+// The passes found by the last look. Each look covers a little of the one
+// before, and these don't have to be read again.
+let lastChanged = new Map<string, Outpass>();
 
 async function readChanges(): Promise<void> {
   const startedAt = Date.now();
   const snap = await adminDb
     .collection("outpasses")
     .where("updatedAt", ">=", new Date(syncedAt - OVERLAP_MS).toISOString())
-    .select(...PASS_LIST_FIELDS)
+    // Only what the index holds, so that no pass is read (or billed) here.
+    .select(FieldPath.documentId(), "updatedAt")
     .get();
-  const changed = snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Outpass);
+
+  const known = lastChanged;
+  const isKnown = (id: string, updatedAt: string) => known.get(id)?.updatedAt === updatedAt;
+  const unread = snap.docs.filter((doc) => !isKnown(doc.id, doc.data().updatedAt));
+  const read =
+    unread.length > 0
+      ? await adminDb.getAll(...unread.map((doc) => doc.ref), { fieldMask: PASS_LIST_FIELDS })
+      : [];
+  const changed = read
+    .filter((doc) => doc.exists)
+    .map((doc) => ({ ...doc.data(), id: doc.id }) as Outpass);
+
   updaters.forEach((update) => update(changed));
+  lastChanged = new Map(changed.map((o) => [o.id, o]));
+  for (const doc of snap.docs) {
+    const before = known.get(doc.id);
+    if (before && !lastChanged.has(doc.id)) lastChanged.set(doc.id, before);
+  }
   syncedAt = Math.max(syncedAt, startedAt);
+}
+
+/** Puts changed passes into a list, or takes them out if they no longer belong. */
+function applyChanges(
+  passes: Map<string, Outpass>,
+  changed: Iterable<Outpass>,
+  belongs: (outpass: Outpass) => boolean
+): void {
+  for (const outpass of changed) {
+    const known = passes.get(outpass.id);
+    // Another request may have fetched a newer copy in the meantime.
+    if (known && known.updatedAt > outpass.updatedAt) continue;
+    if (belongs(outpass)) passes.set(outpass.id, outpass);
+    else passes.delete(outpass.id);
+  }
+}
+
+/** Reads a list from Firestore, with any change that was noticed while it was being read. */
+async function loadList(
+  query: Query,
+  belongs: (outpass: Outpass) => boolean
+): Promise<Map<string, Outpass>> {
+  const startedAt = Date.now();
+  const snap = await query.select(...PASS_LIST_FIELDS).get();
+  const passes = new Map(
+    snap.docs.map((doc) => [doc.id, { ...doc.data(), id: doc.id } as Outpass])
+  );
+  applyChanges(passes, lastChanged.values(), belongs);
+  // The other lists still need everything since the last look.
+  if (syncedAt === 0) syncedAt = startedAt;
+  return passes;
 }
 
 /** For pages: always looks, so people see what they just did. Once per request. */
@@ -98,14 +153,7 @@ function liveList(options: {
   let loadedAt = 0;
 
   updaters.push((changed) => {
-    if (!passes) return;
-    for (const outpass of changed) {
-      const known = passes.get(outpass.id);
-      // Another request may have fetched a newer copy in the meantime.
-      if (known && known.updatedAt > outpass.updatedAt) continue;
-      if (options.belongs(outpass)) passes.set(outpass.id, outpass);
-      else passes.delete(outpass.id);
-    }
+    if (passes) applyChanges(passes, changed, options.belongs);
   });
 
   return async (maxAgeMs = 0) => {
@@ -113,14 +161,9 @@ function liveList(options: {
     const currentPeriod = options.period?.() ?? "";
 
     if (!passes || period !== currentPeriod || startedAt - loadedAt > FULL_RELOAD_MS) {
-      const snap = await options.load().select(...PASS_LIST_FIELDS).get();
-      passes = new Map(
-        snap.docs.map((doc) => [doc.id, { ...doc.data(), id: doc.id } as Outpass])
-      );
+      passes = await loadList(options.load(), options.belongs);
       period = currentPeriod;
       loadedAt = startedAt;
-      // The other lists still need everything since the last look.
-      if (syncedAt === 0) syncedAt = startedAt;
     } else if (maxAgeMs > 0) {
       await readChangesIfOlderThan(maxAgeMs);
     } else {
@@ -131,6 +174,7 @@ function liveList(options: {
 }
 
 const QUEUE_STATUSES: OutpassStatus[] = [
+  ...BEFORE_WARDENS,
   "PENDING_SLOT",
   "SLOT_ALLOTTED",
   "PARENT_VERIFIED",
@@ -140,7 +184,7 @@ const QUEUE_STATUSES: OutpassStatus[] = [
 
 const GATE_STATUSES: OutpassStatus[] = ["OUT", "OVERDUE", "RETURNED", "CLOSED_COMPLETED"];
 
-/** Every pass still waiting on a tutor or warden. */
+/** Every pass still waiting for someone's approval. */
 export const getQueuedPasses = liveList({
   load: () => adminDb.collection("outpasses").where("status", "in", QUEUE_STATUSES),
   belongs: (o) => QUEUE_STATUSES.includes(o.status),
@@ -191,4 +235,36 @@ export async function getRecentGatePasses(maxAgeMs?: number): Promise<Outpass[]>
   return passes
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, RECENT_GATE_LIMIT);
+}
+
+const STUDENT_PASSES_SHOWN = 6;
+const studentPasses = new Map<string, { loadedAt: number; passes: Map<string, Outpass> }>();
+
+updaters.push((changed) => {
+  for (const outpass of changed) {
+    studentPasses.get(outpass.studentId)?.passes.set(outpass.id, outpass);
+  }
+});
+
+/**
+ * A student's latest passes, newest first. Students look here after every step
+ * of a request, so the list is kept in memory like the staff's.
+ */
+export async function getLatestPassesOf(studentId: string): Promise<Outpass[]> {
+  let known = studentPasses.get(studentId);
+  if (known && Date.now() - known.loadedAt < FULL_RELOAD_MS) {
+    await readChangesNow();
+  } else {
+    const loadedAt = Date.now();
+    const query = adminDb
+      .collection("outpasses")
+      .where("studentId", "==", studentId)
+      .orderBy("createdAt", "desc")
+      .limit(STUDENT_PASSES_SHOWN);
+    known = { loadedAt, passes: await loadList(query, (o) => o.studentId === studentId) };
+    studentPasses.set(studentId, known);
+  }
+  return [...known.passes.values()]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, STUDENT_PASSES_SHOWN);
 }

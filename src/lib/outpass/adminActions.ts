@@ -5,8 +5,8 @@ import { adminDb } from "@/lib/firebase/admin";
 import { notifyUser } from "@/lib/notifications";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { needsTutor } from "@/lib/outpass/leave";
-import { signatureForSigning } from "@/lib/signatures";
-import type { ApprovalRecord, Outpass } from "@/lib/types";
+import { inPlace, signDecision } from "@/lib/outpass/approvals";
+import type { Outpass } from "@/lib/types";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -28,9 +28,10 @@ const ALREADY_ISSUED_OR_LATER: Outpass["status"][] = [
 /**
  * Admin's one-click override: walks whatever's left of the approval chain
  * straight to PASS_ISSUED in a single call, instead of the granular
- * per-step actions (allotSlot/markVerified/approveAsTutor/
- * approveAsDeputyWarden/approveAsChiefWarden — all of which admin is also
- * independently authorized to use one at a time, see wardenActions.ts).
+ * per-step actions (allotSlots/markVerified/decideLeave/
+ * approveAsDeputyWarden/approveAsAssociateWarden — all of which admin is also
+ * independently authorized to use one at a time, see wardenActions.ts and
+ * leaveActions.ts).
  * Any step not already recorded is attributed to the admin's own uid +
  * signature, clearly marked as an override rather than a real
  * tutor/warden/parent action.
@@ -38,10 +39,6 @@ const ALREADY_ISSUED_OR_LATER: Outpass["status"][] = [
 export async function adminOverrideApprove(outpassId: string): Promise<ActionResult> {
   const user = await requireRole(["admin"]);
   try {
-    if (!user.signatureUrl) {
-      throw new Error("Please set up your signature first.");
-    }
-
     const ref = adminDb.collection("outpasses").doc(outpassId);
     const snap = await ref.get();
     if (!snap.exists) {
@@ -56,13 +53,8 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
       throw new Error("This pass has already been issued.");
     }
 
-    const now = new Date().toISOString();
-    const adminApproval: ApprovalRecord = {
-      by: user.uid,
-      at: now,
-      decision: "approved",
-      signatureUrl: await signatureForSigning(user),
-    };
+    const adminApproval = inPlace(await signDecision(user), user);
+    const now = adminApproval.at;
 
     const updates: Record<string, unknown> = {
       status: "PASS_ISSUED",
@@ -84,6 +76,10 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
     }
     if (needsTutor(outpass)) {
       updates.tutorApproval = adminApproval;
+    }
+    if (outpass.leaveForm) {
+      if (!outpass.acApproval) updates.acApproval = adminApproval;
+      if (!outpass.hodApproval) updates.hodApproval = adminApproval;
     }
     if (!outpass.deputyWardenApproval) {
       updates.deputyWardenApproval = adminApproval;

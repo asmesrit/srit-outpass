@@ -6,26 +6,31 @@ import {
   deleteTutorAssignment,
   removeClass,
 } from "@/lib/admin/setupActions";
-import { listDepartments, resolveClass } from "@/lib/departments";
-import type { TutorAssignment } from "@/lib/types";
+import { getAcademics } from "@/lib/academics";
+import { resolveClass } from "@/lib/departments";
+import type { TutorAssignment, UserProfile } from "@/lib/types";
 import { AddNamesForm } from "../AddNamesForm";
 import { RemoveButton } from "../RemoveButton";
 import { CreateDepartmentForm } from "./CreateDepartmentForm";
 import { CreateTutorAssignmentForm } from "./CreateTutorAssignmentForm";
+import { LeaveApprovers } from "./LeaveApprovers";
 
 export default async function AdminAcademicsPage() {
   await requireRole(["admin"]);
 
-  const [departments, tutorsSnap, assignmentsSnap] = await Promise.all([
-    listDepartments(),
-    adminDb.collection("users").where("roles", "array-contains", "tutor").get(),
+  const [{ departments, firstYearHodUid }, staffSnap, assignmentsSnap] = await Promise.all([
+    getAcademics(),
+    adminDb
+      .collection("users")
+      .where("roles", "array-contains-any", ["tutor", "academic_coordinator", "hod"])
+      .get(),
     adminDb.collection("tutorAssignments").get(),
   ]);
 
-  const tutors = tutorsSnap.docs.map((doc) => ({
-    uid: doc.id,
-    name: doc.data().name as string,
-  }));
+  const staff = staffSnap.docs.map((doc) => ({ ...doc.data(), uid: doc.id }) as UserProfile);
+  const tutors = staff
+    .filter((p) => p.roles.includes("tutor"))
+    .map((p) => ({ uid: p.uid, name: p.name }));
   const tutorNameByUid = new Map(tutors.map((t) => [t.uid, t.name]));
 
   const assignments = assignmentsSnap.docs
@@ -36,8 +41,8 @@ export default async function AdminAcademicsPage() {
     <div className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-semibold text-text-primary">Academics</h1>
       <p className="mt-1 text-sm text-text-secondary">
-        Add departments and their classes, then assign tutors so student requests reach the right
-        person.
+        Add departments and their classes, then choose the tutors, Academic Coordinators and HODs,
+        so that leave requests reach the right people.
       </p>
 
       <section className="mt-6">
@@ -92,6 +97,10 @@ export default async function AdminAcademicsPage() {
           </div>
         )}
       </section>
+
+      {departments.length > 0 && (
+        <LeaveApprovers departments={departments} firstYearHodUid={firstYearHodUid} staff={staff} />
+      )}
 
       <section className="mt-10">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">

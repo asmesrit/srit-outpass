@@ -16,7 +16,7 @@ export default async function StudentsPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  const user = await requireRole(["admin", "deputy_warden"]);
+  const user = await requireRole(["admin", "head_warden", "deputy_warden"]);
   const search = (await searchParams).q?.trim() ?? "";
 
   const blockIds = await getManagedBlockIds(user);
@@ -24,7 +24,7 @@ export default async function StudentsPage({
     listWaitingStudents(blockIds),
     search ? findStudent(search, blockIds) : null,
     getStudentLists(),
-    // Usually the chief warden's to decide, but a student may have none.
+    // Usually the associate warden's to decide, but a student may have none.
     blockIds === null ? listPhoneChanges(null) : [],
   ]);
 
@@ -32,7 +32,7 @@ export default async function StudentsPage({
     <div className="mx-auto max-w-3xl px-4 py-8">
       {/* Whoever can approve a new student is notified about them. */}
       <AutoRefresh view="notifications" />
-      <StudentTabs current="/staff/students" isAdmin={blockIds === null} />
+      <StudentTabs current="/staff/students" isAdmin={user.roles.includes("admin")} />
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-text-primary">Waiting for Approval</h1>
         <RefreshButton />

@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "local": "npx --yes firebase-tools@16.0.1 emulators:exec --project demo-srit-outpass --only auth,firestore --ui \"node scripts/local-test.mjs\"",
+    "test": "node tests/logic.js",
+    "check:logins": "node scripts/check-logins.mjs",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",

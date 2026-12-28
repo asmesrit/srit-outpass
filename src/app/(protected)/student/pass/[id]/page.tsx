@@ -1,18 +1,21 @@
 import Image from "next/image";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
 import QRCode from "qrcode";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { LeaveFormDetails } from "@/components/LeaveFormDetails";
+import { PrintDocuments } from "@/components/PrintDocuments";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { canTransition, isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { canTransition, isIssued, isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
 import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { extensionRequestDeadline } from "@/lib/outpass/extension";
 import { requestTypeLabel } from "@/lib/outpass/leave";
 import { formatDateTime } from "@/lib/formatDate";
-import type { Outpass } from "@/lib/types";
+import type { ApprovalRecord, Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
 import { RequestPrintButton } from "./RequestPrintButton";
 import { LateReturnReasonForm } from "./LateReturnReasonForm";
@@ -25,14 +28,6 @@ interface Step {
   state: StepState;
 }
 
-const PASS_ISSUED_OR_LATER: ReadonlyArray<Outpass["status"]> = [
-  "PASS_ISSUED",
-  "OUT",
-  "RETURNED",
-  "CLOSED_COMPLETED",
-  "OVERDUE",
-];
-
 const TERMINAL_STOPPED: ReadonlyArray<Outpass["status"]> = [
   "CLOSED_DECLINED",
   "CLOSED_REJECTED",
@@ -43,18 +38,29 @@ const TERMINAL_STOPPED: ReadonlyArray<Outpass["status"]> = [
  * Builds the vertical stepper steps from the outpass's own approval fields
  * (not just its current `status` string) so progress already made before a
  * decline/rejection/cancellation is still shown accurately. The step order
- * mirrors the happy-path order of ALLOWED_TRANSITIONS in stateMachine.ts:
- * PENDING_SLOT -> SLOT_ALLOTTED -> PARENT_VERIFIED -> TUTOR_APPROVED ->
- * DEPUTY_WARDEN_APPROVED -> CHIEF_WARDEN_APPROVED -> PASS_ISSUED -> OUT -> RETURNED.
+ * mirrors the happy-path order of ALLOWED_TRANSITIONS in stateMachine.ts.
  */
 function buildSteps(outpass: Outpass): Step[] {
   const parentDeclined = outpass.verification.parentResponse === "declined";
   const parentApproved = outpass.verification.parentResponse === "approved";
-  const tutorRejected = outpass.tutorApproval?.decision === "rejected";
-  const tutorApproved = outpass.tutorApproval?.decision === "approved";
+  const decided = (approval: ApprovalRecord | null | undefined): StepState =>
+    approval ? (approval.decision === "approved" ? "done" : "failed") : "pending";
+  const form = outpass.leaveForm;
+  const tutorStep: Step = { label: "Tutor Approved", state: decided(outpass.tutorApproval) };
 
   const steps: Step[] = [
     { label: "Submitted", state: "done" },
+    // Leave goes through the student's department first.
+    ...(form
+      ? [
+          tutorStep,
+          {
+            label: `Academic Coordinator Approved (${form.acName})`,
+            state: decided(outpass.acApproval),
+          },
+          { label: "HOD Approved", state: decided(outpass.hodApproval) },
+        ]
+      : []),
     {
       label: "Slot Allotted",
       state: outpass.slotAllottedAt ? "done" : "pending",
@@ -63,15 +69,8 @@ function buildSteps(outpass: Outpass): Step[] {
       label: "Parent Verified",
       state: parentDeclined ? "failed" : parentApproved ? "done" : "pending",
     },
-    // Only leave needs the tutor.
-    ...(outpass.isLeave || outpass.tutorApproval
-      ? [
-          {
-            label: "Tutor Approved",
-            state: (tutorRejected ? "failed" : tutorApproved ? "done" : "pending") as StepState,
-          },
-        ]
-      : []),
+    // Leave from before the form was added.
+    ...(!form && (outpass.isLeave || outpass.tutorApproval) ? [tutorStep] : []),
     {
       label: "Deputy Warden Approved",
       state:
@@ -80,7 +79,7 @@ function buildSteps(outpass: Outpass): Step[] {
           : "pending",
     },
     {
-      label: "Chief Warden Approved",
+      label: "Associate Warden Approved",
       state:
         outpass.chiefWardenApproval?.decision === "approved"
           ? "done"
@@ -88,7 +87,7 @@ function buildSteps(outpass: Outpass): Step[] {
     },
     {
       label: "Pass Issued",
-      state: PASS_ISSUED_OR_LATER.includes(outpass.status) ? "done" : "pending",
+      state: isIssued(outpass.status) ? "done" : "pending",
     },
     {
       label: "Out",
@@ -169,7 +168,7 @@ export default async function OutpassDetailPage({
   const steps = buildSteps(outpass);
   const canCancel = canTransition(outpass.status, "CANCELLED");
   const requireCancelReason = REASON_REQUIRED_STATUSES.includes(outpass.status);
-  const showPdfLink = PASS_ISSUED_OR_LATER.includes(outpass.status);
+  const issued = isIssued(outpass.status);
   const canRequestPrint =
     (outpass.status === "PASS_ISSUED" || outpass.status === "OUT") && !outpass.printRequest;
   // The QR just encodes the passCode, which exists from the moment the
@@ -199,6 +198,37 @@ export default async function OutpassDetailPage({
       </div>
 
       {needsLateReturnReason && <LateReturnReasonForm outpassId={outpass.id} />}
+
+      {outpass.rejectionReason && (
+        <section className="mt-6 rounded-lg border border-danger/25 bg-danger/10 p-5">
+          <p className="text-sm font-semibold text-danger">Your leave was not approved.</p>
+          <p className="mt-1 text-sm text-text-primary">Reason: {outpass.rejectionReason}</p>
+          <Link
+            href={`/student/new?again=${outpass.id}`}
+            className="mt-3 inline-block rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
+          >
+            Correct and Send Again
+          </Link>
+        </section>
+      )}
+
+      {(issued || !isTerminalStatus(outpass.status)) && (
+        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Print
+          </h2>
+          <div className="mt-3">
+            {issued ? (
+              <PrintDocuments outpass={outpass} />
+            ) : (
+              <p className="text-sm text-text-secondary">
+                You can print your outpass{outpass.leaveForm && " and leave form"} here once the pass
+                is issued.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
@@ -243,6 +273,15 @@ export default async function OutpassDetailPage({
         </dl>
       </section>
 
+      {outpass.leaveForm && (
+        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Leave Form
+          </h2>
+          <LeaveFormDetails form={outpass.leaveForm} />
+        </section>
+      )}
+
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
           Progress
@@ -285,7 +324,7 @@ export default async function OutpassDetailPage({
             Your Pass QR
           </h2>
           <p className="mt-1 text-xs text-text-secondary">
-            {showPdfLink
+            {issued
               ? "Show this at the gate from " +
                 formatDateTime(outpass.leavingDateTime) +
                 ". You can't leave earlier."
@@ -304,16 +343,6 @@ export default async function OutpassDetailPage({
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        {showPdfLink && (
-          <a
-            href={`/api/pdf/${outpass.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-dark"
-          >
-            Download Pass (PDF)
-          </a>
-        )}
         {canRequestPrint && <RequestPrintButton outpassId={outpass.id} />}
         {canRequestExtension && <RequestExtensionForm outpassId={outpass.id} />}
         {canCancel && (

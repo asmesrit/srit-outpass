@@ -2,11 +2,18 @@
 // Other modules (client/admin Firebase wrappers, server actions, UI) should
 // import types from this file by these exact names.
 
+// The Associate Warden's id is "chief_warden": the role was first called that,
+// and accounts, warden assignments and passes are already stored with it (as
+// `chiefWardenApproval` and CHIEF_WARDEN_APPROVED). The Chief Warden, who is
+// above all the wardens, came later as "head_warden".
 export type UserRole =
   | "student"
   | "tutor"
+  | "academic_coordinator"
+  | "hod"
   | "deputy_warden"
   | "chief_warden"
+  | "head_warden"
   | "security"
   | "print_shop"
   | "admin";
@@ -68,6 +75,8 @@ export interface UserProfile {
   approvedBy?: string; // uid
   approvedAt?: string; // ISO timestamp
   fcmTokens?: string[];
+  // What they last typed on a leave form that is likely to be the same again.
+  leaveDefaults?: LeaveDefaults;
 
   // Optional staff fields
   hostelIds?: string[];
@@ -114,6 +123,10 @@ export interface Department {
   name: string;
   // Without the year, e.g. "CSE A": a class keeps its name as it moves up.
   classes: string[];
+  // Who approves this department's leave forms. Students pick one of the ACs.
+  // Year 1 has one HOD for all departments: see src/lib/academics.ts.
+  acUids?: string[];
+  hodUid?: string;
 }
 
 // Which tutor is responsible for a (className, year) combo — see
@@ -129,6 +142,10 @@ export interface TutorAssignment {
 
 export type OutpassStatus =
   | "DRAFT"
+  // Leave only: the leave form goes through these before the wardens see it.
+  | "PENDING_TUTOR"
+  | "PENDING_AC"
+  | "PENDING_HOD"
   | "PENDING_SLOT"
   | "SLOT_ALLOTTED"
   | "PARENT_VERIFIED"
@@ -148,6 +165,10 @@ export type OutpassStatus =
 
 export interface ApprovalRecord {
   by: string; // uid
+  // Missing on approvals made before it was added.
+  name?: string;
+  // Set when the admin or the Chief Warden approved in place of the usual person.
+  inPlaceAs?: UserRole;
   at: string; // ISO timestamp
   decision: "approved" | "rejected";
   signatureUrl: string;
@@ -190,7 +211,7 @@ export interface OutpassVerification {
 
 // A student's request to push back an already-issued pass's return time
 // (e.g. an exam got postponed) — see src/lib/outpass/extensionActions.ts.
-// Deputy-warden-approved only; the chief warden is notified either way but
+// Deputy-warden-approved only; the associate warden is notified either way but
 // never acts on it.
 export interface ExtensionRequest {
   requestedAt: string; // ISO timestamp
@@ -201,6 +222,42 @@ export interface ExtensionRequest {
   decidedAt?: string; // ISO timestamp
 }
 
+/** The college's HL2 form, filled in by a student who takes leave. */
+export interface LeaveForm {
+  department: string;
+  // The Academic Coordinator the student chose.
+  acUid: string;
+  acName: string;
+  fromDate: string; // "2026-12-30"
+  toDate: string;
+  days: number;
+  classDaysMissed: number; // half days allowed
+  lecturesMissed: number;
+  labsMissed: number;
+  subjects: string;
+  studentPhone: string;
+  parentName: string;
+  address: string;
+  // The rest are optional; empty when the student left them out.
+  earlierLeave: string;
+  attendancePercent: number | null;
+  emergencyName: string;
+  emergencyPhone: string;
+  transportToCity: string;
+  transportToDestination: string;
+}
+
+export type LeaveDefaults = Pick<
+  LeaveForm,
+  | "acUid"
+  | "parentName"
+  | "address"
+  | "emergencyName"
+  | "emergencyPhone"
+  | "transportToCity"
+  | "transportToDestination"
+>;
+
 export interface Outpass {
   id: string;
   passCode: string;
@@ -210,6 +267,8 @@ export interface Outpass {
   // The student is taking leave, so their class tutor has to approve too.
   // Missing means an ordinary outpass. See src/lib/outpass/leave.ts.
   isLeave?: boolean;
+  // Missing on leave requested before the form was added.
+  leaveForm?: LeaveForm;
   leavingDateTime: string; // ISO timestamp
   enteringDateTimeExpected: string; // ISO timestamp
   enteringDateTimeActual: string | null;
@@ -222,7 +281,7 @@ export interface Outpass {
   // additively so it doesn't disturb any existing Outpass reads/writes.
   verificationSlotDateTime?: string;
   // Optional: set by cancelOutpass() in src/lib/outpass/studentActions.ts.
-  // `cancellationReason` is required once the chief warden has already
+  // `cancellationReason` is required once the associate warden has already
   // signed off (see REASON_REQUIRED_STATUSES) — the student owes an
   // explanation at that point, not just before. Added additively.
   cancellationReason?: string;
@@ -239,6 +298,14 @@ export interface Outpass {
   extensionRequest?: ExtensionRequest;
   verification: OutpassVerification;
   tutorApproval: ApprovalRecord | null;
+  // Leave only. The tutor confirms having called the parent before approving.
+  tutorCalledParentAt?: string;
+  acApproval?: ApprovalRecord;
+  hodApproval?: ApprovalRecord;
+  // Why the tutor, AC or HOD rejected it.
+  rejectionReason?: string;
+  tutorRemarks?: string;
+  deputyWardenRemarks?: string;
   deputyWardenApproval: ApprovalRecord | null;
   chiefWardenApproval: ApprovalRecord | null;
   // Optional: set once the student sends an issued pass to the print shop.

@@ -11,6 +11,9 @@ import type { Outpass, OutpassStatus } from "@/lib/types";
 
 const STATUS_FILTERS: { value: OutpassStatus | "all"; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "PENDING_TUTOR", label: "Leave: Tutor" },
+  { value: "PENDING_AC", label: "Leave: AC" },
+  { value: "PENDING_HOD", label: "Leave: HOD" },
   { value: "PENDING_SLOT", label: "Pending Slot" },
   { value: "SLOT_ALLOTTED", label: "Slot Allotted" },
   { value: "PARENT_VERIFIED", label: "Parent Verified" },
@@ -29,7 +32,7 @@ export default async function AdminPassesPage({
 }: {
   searchParams: Promise<{ status?: string; before?: string }>;
 }) {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   const { status, before } = await searchParams;
   const activeFilter = (status as OutpassStatus | undefined) ?? "all";
 

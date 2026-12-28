@@ -21,7 +21,8 @@ import type {
 
 // The lists everything else depends on: hostel blocks and floors, who looks
 // after them, departments and classes, and where each student belongs.
-// Same `{ ok }` result pattern as ./actions.ts, for the same reason.
+// The Chief Warden can change blocks, floors and wardens too; the rest is the
+// admin's. Same `{ ok }` result pattern as ./actions.ts, for the same reason.
 
 const nameSchema = z
   .string()
@@ -69,7 +70,7 @@ export type CreateHostelInput = z.input<typeof createHostelSchema>;
 export async function createHostel(
   input: CreateHostelInput
 ): Promise<ActionResult<{ id: string }>> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     const parsed = createHostelSchema.parse(input);
     const floors = parsed.floors.trim() ? parseNames(parsed.floors, "floor") : [];
@@ -90,7 +91,7 @@ export async function createHostel(
 
 /** Removes a block that nobody lives in and nobody is assigned to. */
 export async function deleteHostel(id: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     const hostel = await getHostel(id);
     const living = await countStudents({ hostelId: id });
@@ -110,7 +111,7 @@ export async function deleteHostel(id: string): Promise<ActionResult> {
 
 /** Adds floors, typed as "Ground, 1, 2". Ones that already exist are skipped. */
 export async function addFloors(hostelId: string, text: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     const added = parseNames(text, "floor");
     const ref = adminDb.collection("hostels").doc(hostelId);
@@ -129,7 +130,7 @@ export async function addFloors(hostelId: string, text: string): Promise<ActionR
 
 /** Removes a floor that nobody lives on and no deputy warden is linked to. */
 export async function removeFloor(hostelId: string, floor: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     const living = await countStudents({ hostelId, floor });
     if (living > 0) {
@@ -191,7 +192,7 @@ export type CreateWardenAssignmentInput = z.input<typeof createWardenAssignmentS
 export async function createWardenAssignment(
   input: CreateWardenAssignmentInput
 ): Promise<ActionResult<{ id: string }>> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     const parsed = createWardenAssignmentSchema.parse(input);
 
@@ -204,7 +205,7 @@ export async function createWardenAssignment(
       throw new Error("That person doesn't have this warden role. Change it on the Accounts page.");
     }
     if (parsed.level === "chief_warden" && parsed.floors.length > 0) {
-      throw new Error("A chief warden covers the whole block, not single floors.");
+      throw new Error("An associate warden covers the whole block, not single floors.");
     }
     const floors = parsed.floors.map((floor) => {
       const name = findName(hostel.floors ?? [], floor);
@@ -245,7 +246,7 @@ export async function createWardenAssignment(
 
 /** Deletes a `wardenAssignments` document. */
 export async function deleteWardenAssignment(id: string): Promise<ActionResult> {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   try {
     if (!id) throw new Error("Missing assignment id");
     const batch = adminDb.batch();

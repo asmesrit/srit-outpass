@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "crypto";
 import { adminDb } from "@/lib/firebase/admin";
-import type { Outpass } from "@/lib/types";
+import type { ApprovalRecord, Outpass } from "@/lib/types";
 
 // E-signatures are kept once each in `signatures/{id}`. Profiles and passes
 // hold only a short address ("/api/signature/{id}") in their `signatureUrl`
@@ -83,18 +83,23 @@ async function signatureImage(
 
 /** A copy of the pass with every signature address replaced by its image. */
 export async function withSignatureImages(outpass: Outpass): Promise<Outpass> {
-  const approvalWithImage = async (approval: Outpass["tutorApproval"]) =>
-    approval && {
-      ...approval,
-      signatureUrl: (await signatureImage(approval.signatureUrl, approval.by)) ?? "",
-    };
+  const approvalWithImage = async (approval: ApprovalRecord | null | undefined) =>
+    approval
+      ? {
+          ...approval,
+          signatureUrl: (await signatureImage(approval.signatureUrl, approval.by)) ?? "",
+        }
+      : null;
 
-  const [student, tutorApproval, deputyWardenApproval, chiefWardenApproval] = await Promise.all([
-    signatureImage(outpass.studentSnapshot.signatureUrl, outpass.studentId),
-    approvalWithImage(outpass.tutorApproval),
-    approvalWithImage(outpass.deputyWardenApproval),
-    approvalWithImage(outpass.chiefWardenApproval),
-  ]);
+  const [student, tutorApproval, deputyWardenApproval, chiefWardenApproval, ac, hod] =
+    await Promise.all([
+      signatureImage(outpass.studentSnapshot.signatureUrl, outpass.studentId),
+      approvalWithImage(outpass.tutorApproval),
+      approvalWithImage(outpass.deputyWardenApproval),
+      approvalWithImage(outpass.chiefWardenApproval),
+      approvalWithImage(outpass.acApproval),
+      approvalWithImage(outpass.hodApproval),
+    ]);
 
   return {
     ...outpass,
@@ -102,5 +107,7 @@ export async function withSignatureImages(outpass: Outpass): Promise<Outpass> {
     tutorApproval,
     deputyWardenApproval,
     chiefWardenApproval,
+    ...(ac ? { acApproval: ac } : {}),
+    ...(hod ? { hodApproval: hod } : {}),
   };
 }

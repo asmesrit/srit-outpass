@@ -3,6 +3,9 @@ import clsx from "clsx";
 
 const STATUS_LABELS: Record<OutpassStatus, string> = {
   DRAFT: "Draft",
+  PENDING_TUTOR: "Waiting for Tutor",
+  PENDING_AC: "Waiting for AC",
+  PENDING_HOD: "Waiting for HOD",
   PENDING_SLOT: "Awaiting Slot",
   SLOT_ALLOTTED: "Slot Allotted",
   PARENT_VERIFIED: "Parent Verified",
@@ -12,7 +15,7 @@ const STATUS_LABELS: Record<OutpassStatus, string> = {
   TUTOR_REJECTED: "Tutor Rejected",
   CLOSED_REJECTED: "Closed (Rejected)",
   DEPUTY_WARDEN_APPROVED: "Deputy Warden Approved",
-  CHIEF_WARDEN_APPROVED: "Chief Warden Approved",
+  CHIEF_WARDEN_APPROVED: "Associate Warden Approved",
   PASS_ISSUED: "Pass Issued",
   OUT: "Out of Hostel",
   RETURNED: "Returned",
@@ -25,6 +28,9 @@ type StatusTone = "warning" | "primary" | "accent" | "success" | "danger";
 
 const STATUS_TONES: Record<OutpassStatus, StatusTone> = {
   DRAFT: "warning",
+  PENDING_TUTOR: "warning",
+  PENDING_AC: "warning",
+  PENDING_HOD: "warning",
   PENDING_SLOT: "warning",
   SLOT_ALLOTTED: "warning",
   PARENT_VERIFIED: "primary",

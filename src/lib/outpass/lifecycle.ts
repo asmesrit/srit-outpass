@@ -129,11 +129,11 @@ async function notifyOverdue(outpass: Outpass): Promise<void> {
 
   const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
   const place = { hostelId: student.hostelId, year, floor: outpass.studentSnapshot.floor };
-  const [deputies, chiefs] = await Promise.all([
+  const [deputies, associates] = await Promise.all([
     getWardenUidsFor(place, "deputy_warden"),
     getWardenUidsFor(place, "chief_warden"),
   ]);
-  await notifyUsers([...new Set([...deputies, ...chiefs])], {
+  await notifyUsers([...new Set([...deputies, ...associates])], {
     title: "Student overdue",
     body: `${outpass.studentSnapshot.name} (${outpass.passCode}) was expected back by ${expected} and has not returned.`,
     data: { url: `/staff/pass/${outpass.id}` },

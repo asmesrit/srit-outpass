@@ -16,9 +16,9 @@ export interface PhoneChange {
 
 /**
  * Parent phone changes waiting for a decision, the oldest first: those of one
- * chief warden's students, or everyone's for the admin (null).
+ * associate warden's students, or everyone's for the admin (null).
  */
-export async function listPhoneChanges(chiefUid: string | null): Promise<PhoneChange[]> {
+export async function listPhoneChanges(wardenUid: string | null): Promise<PhoneChange[]> {
   const snap = await adminDb
     .collection("users")
     .where("parentPhoneRequest.status", "==", "waiting")
@@ -30,10 +30,10 @@ export async function listPhoneChanges(chiefUid: string | null): Promise<PhoneCh
   const changes: PhoneChange[] = [];
   for (const doc of snap.docs) {
     const s = { ...doc.data(), uid: doc.id } as UserProfile;
-    if (chiefUid) {
+    if (wardenUid) {
       if (!s.hostelId || !s.year) continue;
       const place = { hostelId: s.hostelId, year: s.year, floor: s.floor ?? "" };
-      if (!(await isWardenResponsibleFor(chiefUid, place, "chief_warden"))) continue;
+      if (!(await isWardenResponsibleFor(wardenUid, place, "chief_warden"))) continue;
     }
     changes.push({
       uid: s.uid,

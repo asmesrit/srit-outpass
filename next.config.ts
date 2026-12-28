@@ -21,8 +21,11 @@ const nextConfig: NextConfig = {
   // still resolves via plain Node `require()` at runtime rather than being
   // pre-bundled, which is the more robust combination either way.
   serverExternalPackages: ["firebase-admin"],
-  // Read from disk by the route that builds the backup setup file.
-  outputFileTracingIncludes: { "/api/backup/setup": ["./backup-program/**"] },
+  // Read from disk by the routes that build the backup setup file and the leave form.
+  outputFileTracingIncludes: {
+    "/api/backup/setup": ["./backup-program/**"],
+    "/api/leave-form/*": ["./public/logos/srit.png"],
+  },
   experimental: {
     // A page opened again within this many seconds is shown as it was, without
     // reading the database. AutoRefresh then reloads it if something changed.

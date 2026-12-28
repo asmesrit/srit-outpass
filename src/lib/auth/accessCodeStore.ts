@@ -12,6 +12,7 @@ import {
 } from "@/lib/accessCodes";
 import { adminDb } from "@/lib/firebase/admin";
 import { runBusyTransaction } from "@/lib/firebase/retry";
+import { coversAllBlocks } from "@/lib/roles";
 import type { UserProfile } from "@/lib/types";
 
 export const accessCodeRef = (code: string) => adminDb.collection("accessCodes").doc(code);
@@ -30,12 +31,12 @@ export interface ListedCode extends AccessCode {
 
 const LIST_SIZE = 50;
 
-/** The newest codes: all of them for an admin, their own for a deputy warden. */
+/** The newest codes: all of them for the admin and the Chief Warden, their own for a deputy warden. */
 export async function listAccessCodes(user: UserProfile): Promise<ListedCode[]> {
   const codes = adminDb.collection("accessCodes");
   // A deputy's are sorted here rather than by Firestore, which would need an
   // extra index for it. One person only ever makes a modest number.
-  const snap = user.roles.includes("admin")
+  const snap = coversAllBlocks(user)
     ? await codes.orderBy("createdAt", "desc").limit(LIST_SIZE).get()
     : await codes.where("createdBy", "==", user.uid).get();
 

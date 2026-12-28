@@ -3,11 +3,14 @@ import { getInsightsSummary } from "@/lib/admin/actions";
 import { AutoRefresh } from "@/components/AutoRefresh";
 
 const STAGE_LABELS: Record<string, string> = {
+  PENDING_TUTOR: "Leave, awaiting tutor",
+  PENDING_AC: "Leave, awaiting Academic Coordinator",
+  PENDING_HOD: "Leave, awaiting HOD",
   PENDING_SLOT: "Needs slot allotment",
-  SLOT_ALLOTTED: "Awaiting parent/tutor",
-  PARENT_VERIFIED: "Parent verified, awaiting tutor",
+  SLOT_ALLOTTED: "Awaiting parent call",
+  PARENT_VERIFIED: "Parent verified, awaiting deputy warden",
   TUTOR_APPROVED: "Awaiting deputy warden",
-  DEPUTY_WARDEN_APPROVED: "Awaiting chief warden",
+  DEPUTY_WARDEN_APPROVED: "Awaiting associate warden",
   CHIEF_WARDEN_APPROVED: "Awaiting pass issue",
   PASS_ISSUED: "Pass issued",
   OUT: "Currently out",
@@ -27,7 +30,7 @@ function StatCard({ label, value, tone }: { label: string; value: number; tone?:
 }
 
 export default async function AdminInsightsPage() {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
   const summary = await getInsightsSummary();
 
   return (

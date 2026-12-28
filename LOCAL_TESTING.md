@@ -58,20 +58,26 @@ npm run local
 | Role | Login | What they look after |
 |---|---|---|
 | Admin | `admin@outpass.test` | Everything |
-| Warden (Chief Warden) | `chiefwarden@outpass.test` | All blocks |
-| Associate Warden (Deputy Warden) 1 | `deputy1@outpass.test` | Boys Block A: Ground and floor 1 |
-| Associate Warden (Deputy Warden) 2 | `deputy2@outpass.test` | Boys Block A: floors 2 and 3 |
-| Associate Warden (Deputy Warden) 3 | `deputy3@outpass.test` | Girls Block A: all floors |
-| Tutor | `tutor@outpass.test` | CSE A (year 2) and ECE A (year 1) |
+| Chief Warden | `chiefwarden@outpass.test` | Every block, and all the wardens |
+| Associate Warden | `associatewarden@outpass.test` | Final approval, all blocks |
+| Deputy Warden 1 | `deputy1@outpass.test` | Boys Block A: Ground and floor 1 |
+| Deputy Warden 2 | `deputy2@outpass.test` | Boys Block A: floors 2 and 3 |
+| Deputy Warden 3 | `deputy3@outpass.test` | Girls Block A: all floors |
+| Tutor | `tutor@outpass.test` | Every class with a test student: CSE A, IT A and MECH A |
+| ACs of CSE | `ac1.cse@outpass.test`, `ac2.cse@outpass.test` | CSE, all years |
+| ACs of IT | `ac1.it@outpass.test`, `ac2.it@outpass.test` | IT, all years |
+| AC of MECH | `ac1.mech@outpass.test` | MECH, all years |
+| HOD CSE | `hod.cse@outpass.test` | CSE, years 2 to 4 |
+| HOD IT | `hod.it@outpass.test` | IT, years 2 to 4 |
+| HOD MECH | `hod.mech@outpass.test` | MECH, years 2 to 4 |
+| HOD First Year | `hod.firstyear@outpass.test` | First years of every department |
 | Security | `security@outpass.test` | The gate |
 | Print Shop | `printshop@outpass.test` | Printing passes |
 | Student 1 | `TEST001` | Boys Block A, Ground, CSE A |
 | Student 2 | `TEST002` | Boys Block A, floor 2, CSE A |
-| Student 3 | `TEST003` | Girls Block A, floor 1, ECE A. Has no signature yet, so you can test drawing one |
+| Student 3 | `TEST003` | Girls Block A, floor 1, MECH A, year 1. Has no signature yet, so you can test drawing one |
 
 Each deputy warden also has 10 more students: `TEST101` to `TEST110`, `TEST201` to `TEST210` and `TEST301` to `TEST310`. See [HOW_TO_RUN.md](HOW_TO_RUN.md#students-for-each-deputy-warden).
-
-The app calls an associate warden a **Deputy Warden**.
 
 These accounts exist only on your computer. They do not work on the real website.
 
@@ -88,12 +94,45 @@ Tick each box if it works. If something goes wrong, see "Reporting a problem" be
 - [ ] **Deputy Warden 2:** the request **is** there. It is grouped under its leaving day. Pick a call time and press **Allot to all 1**.
 - [ ] **Deputy Warden 2:** open the request from the dashboard and record that the parent approved. No real call is made.
 - [ ] **Deputy Warden 2:** open the request and press **Sign & Approve**.
-- [ ] **Chief Warden:** open the request and press **Sign & Approve**.
+- [ ] **Associate Warden:** open the request and press **Sign & Approve**.
 - [ ] **Student 2:** the pass is issued with a QR code, and the PDF opens.
 - [ ] **Security:** open **Manual Entry** and try to record the student going out before the leaving time. The app refuses.
 - [ ] **Security:** after the leaving time, record the student going out, then coming back in.
 
-The tutor is not asked for an ordinary outpass. Send another request as **Leave** and it also appears in the tutor's **Leave Requests**.
+The tutor, AC and HOD are not asked for an ordinary outpass. Leave is in Test A2.
+
+### Test A2: leave, with the HL2 leave form
+
+- [ ] **Student 1:** press **New Request** and choose **Leave**. The leave form opens. Under **Your Academic Coordinator**, only the two CSE names are listed.
+- [ ] Press **Submit Request** with the form empty. Each missing answer is pointed out. The **Optional** ones are not.
+- [ ] Fill in the form, choose **Test AC CSE One** and submit.
+- [ ] **Deputy Warden 1:** the request is **not** on the dashboard yet.
+- [ ] **Tutor:** open **Leave Requests**. **Sign & Approve** works only after you tick that you called the parent. Approve it.
+- [ ] **`ac2.cse`:** the leave is **not** in their list. **`ac1.cse`:** it is. Approve it.
+- [ ] **HOD First Year:** the leave is **not** in their list. **HOD CSE:** it is. Approve it.
+- [ ] **Deputy Warden 1:** the request has arrived. Finish it as in Test A.
+- [ ] **Student 1:** while waiting, the request says both can be printed once the pass is issued. After the associate warden approves, **Print Outpass (PDF)** and **Print Leave Form (PDF)** are on the dashboard and near the top of the request. The form has every signature.
+
+### Test A3: a rejected leave
+
+- [ ] Send a leave request from `TEST101`. **Tutor:** press **Reject** and give a reason.
+- [ ] **TEST101:** open the request. The reason is shown. Press **Correct and Send Again**. Everything is filled in already.
+
+### Test A4: first years
+
+- [ ] `TEST306` is a first-year MECH student. Start a leave request. The HOD is **Test HOD First Year** and the AC is **Test AC MECH One**.
+- [ ] `TEST301` is a second-year MECH student. Their HOD is **Test HOD MECH**.
+- [ ] `TEST201` is an IT student. Only the two IT names are listed, and the HOD is **Test HOD IT**.
+
+### Test A5: finding a student
+
+The **Find a student** box is on the **Dashboard** of the wardens, and on **Leave Requests** for the tutor, AC and HOD. Search by register number or by the start of the name.
+
+- [ ] **Deputy Warden 1:** find `TEST101`. The class, room and phone numbers are shown. Press **Show requests** and open one.
+- [ ] **Deputy Warden 1:** find `TEST201`. The app says none of your students match, because floor 2 isn't theirs. **Associate Warden:** the same search works.
+- [ ] **`ac1.it`** and **HOD IT:** find `TEST201`. `TEST101` isn't found, because that student is in CSE.
+- [ ] **HOD MECH:** `TEST301` is found, `TEST306` isn't. **HOD First Year:** the other way round.
+- [ ] **Tutor:** type `Test Student`. The first 10 students are listed.
 
 ### Test B: hostel setup (Admin, Hostels page)
 
@@ -106,6 +145,7 @@ The tutor is not asked for an ordinary outpass. Send another request as **Leave*
 - [ ] Add a department with two classes.
 - [ ] Assign the tutor to one of the classes.
 - [ ] Try to remove **CSE A**. The app refuses, because students are in it.
+- [ ] Under **Leave Form Approvers**, change the HOD of CSE to **Not chosen** and press **Save**. A CSE student in year 2 who chooses **Leave** now sees that the HOD is missing. Put the HOD back.
 
 ### Test D: moving a student (Admin, Users page)
 
@@ -119,7 +159,7 @@ The tutor is not asked for an ordinary outpass. Send another request as **Leave*
 - [ ] In an Incognito window, on the login page, press **Sign up with an access code**. Type a wrong code first. The app refuses it.
 - [ ] Type the real code and press **Continue**, then press the **Continue with your sritcbe.ac.in account** button. A test version of the Google window opens.
 - [ ] Press **Add new account**, type any made-up address ending in `@sritcbe.ac.in`, then press the sign-in button.
-- [ ] Fill in the form. After you choose the year, class, block and floor, the deputy warden, chief warden and class tutor fill in by themselves.
+- [ ] Fill in the form. After you choose the year, class, block and floor, the deputy warden, associate warden and class tutor fill in by themselves.
 - [ ] Draw a signature, then press **Continue**. The page says **Waiting for approval**, and the menu has no **New Request**.
 
 ### Test F: approving a new student
@@ -138,7 +178,7 @@ Do Test E first, and keep both windows open.
 
 - [ ] **Deputy Warden 1:** try a code for 25 hours, then one for 51 students. The app refuses both.
 - [ ] **Deputy Warden 1:** press **Stop** on a code. It moves to **Finished**, and a new student can no longer use it.
-- [ ] **Chief Warden:** there is no **Students** page in the menu.
+- [ ] **Associate Warden:** there is no **Students** page in the menu.
 - [ ] **Admin:** open **Students**, then **Access Codes**. Every code is listed, with who created it. Create one for **All blocks** with the number of students left empty.
 - [ ] **Admin:** open **Settings**, change a limit under **Access Codes** and press **Save Limits**. The new limit applies to the next code.
 
@@ -168,18 +208,18 @@ Do Test E first, and keep both windows open.
 - [ ] **Deputy Warden 2:** open **Allot Slots**. Tomorrow's group comes first.
 - [ ] Untick one student, pick a time and press the button. Only the ticked students get it.
 
-### Test K2: approving many passes at once (Chief Warden)
+### Test K2: approving many passes at once (Associate Warden)
 
 - [ ] Take three requests from `TEST201`, `TEST202` and `TEST203` as far as the deputy warden's **Sign & Approve**.
-- [ ] **Chief Warden:** open the dashboard. All three are listed and ticked. Untick one and press **Approve 2 ticked**. Those two passes are issued. The third stays, still unticked.
+- [ ] **Associate Warden:** open the dashboard. All three are listed and ticked. Untick one and press **Approve 2 ticked**. Those two passes are issued. The third stays, still unticked.
 - [ ] Tick it and press **Approve all 1**. The list is empty and all three students have their pass.
 
 ### Test K3: changing the parent's phone number
 
-- [ ] **Student 1:** open **My Profile**. Under **Parent's Phone**, type a new 10-digit number and press **Send to Chief Warden**. The old number stays as the current one.
-- [ ] **Chief Warden:** the bell shows a notification. On the dashboard, under **Parent Phone Changes**, both numbers are shown. Press **Accept**.
+- [ ] **Student 1:** open **My Profile**. Under **Parent's Phone**, type a new 10-digit number and press **Send to Associate Warden**. The old number stays as the current one.
+- [ ] **Associate Warden:** the bell shows a notification. On the dashboard, under **Parent Phone Changes**, both numbers are shown. Press **Accept**.
 - [ ] **Student 1:** the new number is now the current one.
-- [ ] Send another number and let the chief warden press **Reject**. The number does not change, and the student is told.
+- [ ] Send another number and let the associate warden press **Reject**. The number does not change, and the student is told.
 
 ### Test L: a substitute warden
 
@@ -191,6 +231,13 @@ Do Test E first, and keep both windows open.
 
 - [ ] Log in as a warden, tutor or admin. **Scan QR** opens first. Scan a student's pass, or type the register number.
 - [ ] The page shows all the details, and only the buttons that person may use.
+
+### Test M2: the Chief Warden
+
+- [ ] Send an outpass request from `TEST201` and one from `TEST301`. **Chief Warden:** both are on the dashboard, although they are in different blocks.
+- [ ] Take one of them through every step alone, from the call time to the final approval. The pass page shows **(Chief Warden)** next to the name, because it was done in another warden's place.
+- [ ] Open **Hostels** and link a warden to a block. Open **Insights** and **All Passes**.
+- [ ] The menu has no **Users**, **Academics** or **Settings**. Those stay with the admin.
 
 ### Test N: the backup page (Admin)
 

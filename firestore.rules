@@ -18,7 +18,8 @@ rules_version = '2';
 // enforcement path.
 //
 // Expected custom claims shape on the auth token:
-//   { roles: ("student" | "tutor" | "deputy_warden" | "chief_warden" |
+//   { roles: ("student" | "tutor" | "academic_coordinator" | "hod" |
+//             "deputy_warden" | "chief_warden" | "head_warden" |
 //             "security" | "print_shop" | "admin")[] }
 
 service cloud.firestore {
@@ -36,14 +37,12 @@ service cloud.firestore {
       return isSignedIn() && role in claimRoles();
     }
 
+    // Without the Academic Coordinators and HODs, who may only see leave
+    // requests of their own department.
     function isStaff() {
       return isSignedIn() && claimRoles().hasAny(
-        ["tutor", "deputy_warden", "chief_warden", "security", "print_shop", "admin"]);
-    }
-
-    function isApprovalStaff() {
-      return isSignedIn() && claimRoles().hasAny(
-        ["tutor", "deputy_warden", "chief_warden", "security", "admin"]);
+        ["tutor", "deputy_warden", "chief_warden", "head_warden", "security",
+         "print_shop", "admin"]);
     }
 
     function isAdmin() {
@@ -185,97 +184,9 @@ service cloud.firestore {
       allow read: if isSignedIn() &&
         (resource.data.studentId == request.auth.uid || isStaff());
 
-      // Requests are only created by a Server Action, which checks that the
-      // student has been approved.
-      allow create: if false;
-
-      // Updates: gate-keep the sensitive fields (status + gate scans) by
-      // role. Any other field edits (e.g. a student editing `reason` while
-      // still in DRAFT) are left permissive here rather than
-      // over-specified field-by-field.
-      allow update: if isSignedIn() && (
-        // Owning student may still edit their own DRAFT/PENDING_SLOT
-        // request, or cancel it at any point, but cannot self-approve.
-        (
-          resource.data.studentId == request.auth.uid &&
-          request.resource.data.status in
-            ["DRAFT", "PENDING_SLOT", "SLOT_ALLOTTED", "CANCELLED"] &&
-          !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['tutorApproval', 'deputyWardenApproval',
-                      'chiefWardenApproval', 'gateExitScan', 'gateEntryScan',
-                      'studentSnapshot'])
-        ) ||
-
-        // Tutor approval is independent of parent verification (either can
-        // happen first — see stateMachine.ts), so a tutor's decision may
-        // leave `status` untouched (recorded early, parent track still
-        // pending) or advance it straight to TUTOR_APPROVED/CLOSED_REJECTED
-        // once both tracks are done. Always only writes their own record.
-        (
-          hasRole("tutor") &&
-          (
-            request.resource.data.status in ["TUTOR_APPROVED", "CLOSED_REJECTED"] ||
-            request.resource.data.status == resource.data.status
-          ) &&
-          request.resource.data.tutorApproval.by == request.auth.uid
-        ) ||
-
-        // Deputy warden decision.
-        (
-          hasRole("deputy_warden") &&
-          request.resource.data.status == "DEPUTY_WARDEN_APPROVED" &&
-          request.resource.data.deputyWardenApproval.by == request.auth.uid
-        ) ||
-
-        // Chief warden decision + pass issuance.
-        (
-          hasRole("chief_warden") &&
-          request.resource.data.status in
-            ["CHIEF_WARDEN_APPROVED", "PASS_ISSUED"] &&
-          request.resource.data.chiefWardenApproval.by == request.auth.uid
-        ) ||
-
-        // Security scans the gate on exit/entry and may mark OUT/RETURNED.
-        (
-          hasRole("security") &&
-          request.resource.data.status in ["OUT", "RETURNED"] &&
-          (request.resource.data.gateExitScan.scannedBy == request.auth.uid ||
-           request.resource.data.gateEntryScan.scannedBy == request.auth.uid)
-        ) ||
-
-        // Staff (any approval role) may allot the verification slot, record
-        // parent-verification outcomes (including jumping straight to
-        // TUTOR_APPROVED when the tutor track is already done), and mark
-        // declined/rejected/overdue/completed closures.
-        (
-          isApprovalStaff() &&
-          request.resource.data.status in
-            ["SLOT_ALLOTTED", "PARENT_VERIFIED", "PARENT_DECLINED",
-             "CLOSED_DECLINED", "TUTOR_APPROVED", "CLOSED_REJECTED",
-             "CLOSED_COMPLETED", "OVERDUE", "CANCELLED"]
-        ) ||
-
-        // Owning student sends an already-issued pass to the print shop —
-        // status doesn't change, only `printRequest` (+ updatedAt).
-        (
-          resource.data.studentId == request.auth.uid &&
-          request.resource.data.status == resource.data.status &&
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['printRequest', 'updatedAt'])
-        ) ||
-
-        // Print shop only ever touches `printRequest` (+ updatedAt), never
-        // `status` or anything else.
-        (
-          hasRole("print_shop") &&
-          request.resource.data.status == resource.data.status &&
-          request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['printRequest', 'updatedAt'])
-        ) ||
-
-        // Admin can always intervene (corrections, support cases).
-        isAdmin()
-      );
+      // Only Server Actions write requests: they check whose turn it is, the
+      // times, and that the student has been approved.
+      allow create, update: if false;
 
       allow delete: if isAdmin();
     }

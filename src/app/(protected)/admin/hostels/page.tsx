@@ -10,7 +10,7 @@ import { CreateWardenAssignmentForm } from "./CreateWardenAssignmentForm";
 import { HostelCard } from "./HostelCard";
 
 export default async function AdminHostelsPage() {
-  await requireRole(["admin"]);
+  await requireRole(["admin", "head_warden"]);
 
   const [hostels, wardensSnap, assignmentsSnap] = await Promise.all([
     listHostels(),
@@ -119,7 +119,7 @@ export default async function AdminHostelsPage() {
                       {wardenNames.get(a.wardenUid) ?? "Unknown account"}
                     </td>
                     <td className="px-4 py-2 text-text-secondary">
-                      {a.level === "chief_warden" ? "Chief Warden" : "Deputy Warden"}
+                      {a.level === "chief_warden" ? "Associate Warden" : "Deputy Warden"}
                     </td>
                     <td className="px-4 py-2 text-text-secondary">
                       {hostelNames.get(a.hostelId) ?? "Removed block"}

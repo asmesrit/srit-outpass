@@ -34,6 +34,7 @@ export async function notifyUsers(uids: string[], payload: NotificationPayload):
     const batch = adminDb.batch();
     uids.forEach((uid) => batch.create(notificationsOf(uid).doc(), notification));
     await batch.commit();
+    uids.forEach((uid) => unreadCounts.delete(uid));
   } catch (err) {
     console.error("notifyUsers failed", err);
   }
@@ -49,11 +50,20 @@ export async function getLatestNotificationId(uid: string): Promise<string> {
   return snap.docs[0]?.id ?? "";
 }
 
-/** For the header bell. Returns 0 on failure so a count can never take the whole app down. */
+// People open several pages in a row, and each one shows the bell.
+const UNREAD_MAX_AGE_MS = 20 * 1000;
+const unreadCounts = new Map<string, { at: number; count: number }>();
+
+/** For the header bell, up to 20 seconds old. Returns 0 on failure so a count can never take the whole app down. */
 export async function getUnreadCount(uid: string): Promise<number> {
+  const at = Date.now();
+  const known = unreadCounts.get(uid);
+  if (known && at - known.at < UNREAD_MAX_AGE_MS) return known.count;
   try {
     const snap = await notificationsOf(uid).where("read", "==", false).count().get();
-    return snap.data().count;
+    const { count } = snap.data();
+    unreadCounts.set(uid, { at, count });
+    return count;
   } catch (err) {
     console.error("getUnreadCount failed", err);
     return 0;
@@ -67,6 +77,7 @@ export async function getRecentNotifications(uid: string): Promise<AppNotificati
 
 export async function markNotificationRead(uid: string, id: string): Promise<void> {
   await notificationsOf(uid).doc(id).update({ read: true });
+  unreadCounts.delete(uid);
 }
 
 export async function markAllNotificationsRead(uid: string): Promise<void> {
@@ -75,4 +86,5 @@ export async function markAllNotificationsRead(uid: string): Promise<void> {
   const batch = adminDb.batch();
   snap.docs.forEach((doc) => batch.update(doc.ref, { read: true }));
   await batch.commit();
+  unreadCounts.delete(uid);
 }

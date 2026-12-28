@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getAdminUids } from "@/lib/admin/accounts";
+import { coversAllBlocks } from "@/lib/roles";
 import { getDeputyBlocks } from "@/lib/warden/routing";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyUsers } from "@/lib/notifications";
@@ -8,11 +10,12 @@ import type { StudentPlace } from "@/lib/warden/coverage";
 import type { UserProfile } from "@/lib/types";
 
 // Students who signed up with an access code can't request outpasses until the
-// admin, or any deputy warden of their block, has approved their details.
+// admin, the Chief Warden or any deputy warden of their block has approved
+// their details.
 
 /** The blocks whose students this person may approve and correct. Null means all. */
 export async function getManagedBlockIds(user: UserProfile): Promise<string[] | null> {
-  return user.roles.includes("admin") ? null : getDeputyBlocks(user.uid);
+  return coversAllBlocks(user) ? null : getDeputyBlocks(user.uid);
 }
 
 export const managesBlock = (blockIds: string[] | null, hostelId: string | undefined): boolean =>
@@ -45,14 +48,7 @@ export async function listWaitingStudents(
 export async function notifyApprovers(name: string, place: StudentPlace): Promise<void> {
   try {
     let uids = await getWardenUidsFor(place, "deputy_warden");
-    if (uids.length === 0) {
-      const admins = await adminDb
-        .collection("users")
-        .where("roles", "array-contains", "admin")
-        .select()
-        .get();
-      uids = admins.docs.map((doc) => doc.id);
-    }
+    if (uids.length === 0) uids = await getAdminUids();
     await notifyUsers(uids, {
       title: "New student to approve",
       body: `${name} has signed up and is waiting for approval`,

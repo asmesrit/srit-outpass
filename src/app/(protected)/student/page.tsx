@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
-import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
-import { isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { getLatestPassesOf } from "@/lib/outpass/livePasses";
+import { isIssued, isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
+import { PrintDocuments } from "@/components/PrintDocuments";
 import { SectionHeader } from "@/components/SectionHeader";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
-import type { Outpass } from "@/lib/types";
 import { ApprovalNotice } from "./ApprovalNotice";
 
 export default async function StudentDashboardPage() {
@@ -20,15 +19,7 @@ export default async function StudentDashboardPage() {
     redirect("/account/signature");
   }
 
-  const snap = await adminDb
-    .collection("outpasses")
-    .where("studentId", "==", user.uid)
-    .orderBy("createdAt", "desc")
-    .limit(6)
-    .select(...PASS_LIST_FIELDS)
-    .get();
-
-  const recent = snap.docs.map((d) => ({ ...(d.data() as Outpass), id: d.id }));
+  const recent = await getLatestPassesOf(user.uid);
   const activePass = recent.find((o) => !isTerminalStatus(o.status)) ?? null;
   const pastPasses = recent.filter((o) => o.id !== activePass?.id).slice(0, 5);
 
@@ -77,6 +68,11 @@ export default async function StudentDashboardPage() {
               View Full Status
               <ChevronRight />
             </Link>
+            {isIssued(activePass.status) && (
+              <div className="mt-4">
+                <PrintDocuments outpass={activePass} />
+              </div>
+            )}
           </div>
         </section>
       ) : (
