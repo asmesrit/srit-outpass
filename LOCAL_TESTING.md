@@ -32,6 +32,10 @@ npm install
 
 ## 3. Start the app
 
+**Easiest way:** double-click **START-LOCAL-TEST.cmd** in the `web` folder. It does steps 2 and 3 for you. See [HOW_TO_RUN.md](HOW_TO_RUN.md) if it doesn't start.
+
+**Or type it yourself:**
+
 In the same black window, run:
 
 ```
@@ -154,6 +158,7 @@ Do Test E first, and keep both windows open.
 
 | What you see | What to do |
 |---|---|
+| `running scripts is disabled on this system` | PowerShell blocks `npm`. Use START-LOCAL-TEST.cmd, or type `npm.cmd run local` |
 | `'npm' is not recognized` | Node.js isn't installed, or the computer wasn't restarted |
 | `no longer supports Java version before 25` | Install Java 25 or newer, then restart |
 | `java` is not recognized, or "Could not spawn java" | Install Java, then restart |
