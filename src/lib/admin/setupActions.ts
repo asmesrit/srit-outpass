@@ -10,7 +10,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { listHostels, resolveFloor } from "@/lib/hostels";
 import { findName, floorLabel, isSameName, splitNames } from "@/lib/names";
 import { forgetStudentLists } from "@/lib/studentLists";
-import { forgetAssignments } from "@/lib/warden/routing";
+import { markAssignmentsChanged } from "@/lib/warden/routing";
 import type {
   Department,
   Hostel,
@@ -225,14 +225,17 @@ export async function createWardenAssignment(
       );
     }
 
-    const docRef = await adminDb.collection("wardenAssignments").add({
+    const docRef = adminDb.collection("wardenAssignments").doc();
+    const batch = adminDb.batch();
+    batch.create(docRef, {
       wardenUid: parsed.wardenUid,
       hostelId: hostel.id,
       year: parsed.year,
       level: parsed.level,
       ...(floors.length > 0 ? { floors } : {}),
     } satisfies Omit<WardenAssignment, "id">);
-    forgetAssignments();
+    markAssignmentsChanged(batch);
+    await batch.commit();
     forgetStudentLists();
     return { ok: true, id: docRef.id };
   } catch (err) {
@@ -245,8 +248,10 @@ export async function deleteWardenAssignment(id: string): Promise<ActionResult> 
   await requireRole(["admin"]);
   try {
     if (!id) throw new Error("Missing assignment id");
-    await adminDb.collection("wardenAssignments").doc(id).delete();
-    forgetAssignments();
+    const batch = adminDb.batch();
+    batch.delete(adminDb.collection("wardenAssignments").doc(id));
+    markAssignmentsChanged(batch);
+    await batch.commit();
     forgetStudentLists();
     return { ok: true };
   } catch (err) {

@@ -143,9 +143,11 @@ function SignatureBox({
   role,
   name,
   approval,
+  notNeeded = false,
 }: {
   role: string;
   name?: string;
+  notNeeded?: boolean;
   approval: { signatureUrl?: string | null; at?: string | null } | null;
 }) {
   const signatureUrl = approval?.signatureUrl ?? null;
@@ -156,14 +158,16 @@ function SignatureBox({
           // eslint-disable-next-line jsx-a11y/alt-text
           <Image src={signatureUrl} style={styles.signImage} />
         ) : (
-          <Text style={styles.signPlaceholder}>Not yet signed</Text>
+          <Text style={styles.signPlaceholder}>{notNeeded ? "Not needed" : "Not yet signed"}</Text>
         )}
       </View>
       <Text style={styles.signCaptionRole}>{role}</Text>
       <Text style={styles.signCaptionDetail}>
         {signatureUrl
           ? `Signed by ${name ?? role} — ${formatDateTime(approval?.at ?? null)}`
-          : "Pending"}
+          : notNeeded
+            ? "Only for leave"
+            : "Pending"}
       </Text>
     </View>
   );
@@ -211,7 +215,7 @@ function CopyBlock({
           label="Entering Date & Time (Expected)"
           value={formatDateTime(outpass.enteringDateTimeExpected)}
         />
-        <Field label="Reason for Leaving" value={outpass.reason} full />
+        <Field label={outpass.isLeave ? "Reason for Leave" : "Reason for Leaving"} value={outpass.reason} full />
       </View>
 
       <Text style={styles.verifiedLine}>
@@ -224,7 +228,7 @@ function CopyBlock({
           name={s.name}
           approval={{ signatureUrl: s.signatureUrl, at: outpass.createdAt }}
         />
-        <SignatureBox role="Tutor" approval={tutor} />
+        <SignatureBox role="Tutor" approval={tutor} notNeeded={!outpass.isLeave} />
         <SignatureBox role="Deputy Warden" approval={deputy} />
         <SignatureBox role="Assoc./Chief Warden" approval={chief} />
       </View>

@@ -3,6 +3,8 @@ import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getUnreadCount } from "@/lib/notifications";
 import { syncPassLifecycle } from "@/lib/outpass/lifecycle";
+import { BackButton } from "@/components/BackButton";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 import { AppHeader } from "@/components/AppHeader";
 import { Footer } from "@/components/Footer";
 import { InstallBanner } from "@/components/InstallBanner";
@@ -31,7 +33,10 @@ export default async function ProtectedLayout({
     <div className="flex min-h-full flex-col bg-surface">
       <AppHeader user={user} unreadCount={unreadCount} />
       <InstallBanner />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <BackButton homeHref={ROLE_HOME_ROUTES[pickPrimaryRole(user.roles)]} />
+        {children}
+      </main>
       <Footer />
     </div>
   );

@@ -2,11 +2,13 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { formatDateTime } from "@/lib/formatDate";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
+import { findOutpassByCode } from "@/lib/outpass/findPass";
 import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
-import type { AcademicYear, GateScan, Outpass, OutpassStatus } from "@/lib/types";
+import type { AcademicYear, GateScan, OutpassStatus } from "@/lib/types";
 
 type GateDirection = "exit" | "entry";
 
@@ -45,29 +47,6 @@ function friendlyGateError(currentStatus: OutpassStatus, direction: GateDirectio
   }
 }
 
-/** Resolves an outpass by its Firestore doc id, falling back to a passCode lookup. */
-export async function findOutpassByCode(
-  passCodeOrId: string
-): Promise<{ id: string; data: Outpass }> {
-  const byId = await adminDb.collection("outpasses").doc(passCodeOrId).get();
-  if (byId.exists) {
-    return { id: byId.id, data: { id: byId.id, ...byId.data() } as Outpass };
-  }
-
-  const byCode = await adminDb
-    .collection("outpasses")
-    .where("passCode", "==", passCodeOrId)
-    .limit(1)
-    .get();
-
-  if (byCode.empty) {
-    throw new Error("No outpass found for that code");
-  }
-
-  const doc = byCode.docs[0]!;
-  return { id: doc.id, data: { id: doc.id, ...doc.data() } as Outpass };
-}
-
 export type RecordGateScanResult =
   | { ok: true; studentName: string; message: string }
   | { ok: false; error: string };
@@ -93,12 +72,20 @@ export async function recordGateScan(
     throw new Error("Please enter a pass code");
   }
 
-  const { id, data: outpass } = await findOutpassByCode(trimmed);
+  const outpass = await findOutpassByCode(trimmed);
+  const { id } = outpass;
 
   const targetStatus: OutpassStatus = direction === "exit" ? "OUT" : "RETURNED";
 
   if (!assertTransitionSafe(outpass.status, targetStatus)) {
     throw new Error(friendlyGateError(outpass.status, direction));
+  }
+
+  // Nobody leaves before the time they asked for. Coming back has no such rule.
+  if (direction === "exit" && Date.now() < Date.parse(outpass.leavingDateTime)) {
+    throw new Error(
+      `Too early. ${outpass.studentSnapshot.name} can leave from ${formatDateTime(outpass.leavingDateTime)}.`
+    );
   }
 
   const now = new Date().toISOString();
@@ -144,7 +131,8 @@ export async function recordGateScan(
       data: { url: `/student/pass/${id}` },
     });
 
-    if (outpass.studentId) {
+    // The tutor only follows students on leave.
+    if (outpass.isLeave) {
       const studentSnap = await adminDb
         .collection("users")
         .doc(outpass.studentId)
@@ -159,7 +147,7 @@ export async function recordGateScan(
           body: `${outpass.studentSnapshot.name} (${outpass.passCode}) ${
             direction === "exit" ? "has left the hostel" : "has returned to the hostel"
           }.`,
-          data: { url: `/tutor/queue` },
+          data: { url: `/staff/pass/${id}` },
         });
       }
     }

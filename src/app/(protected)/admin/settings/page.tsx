@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { getStorageSummary } from "@/lib/admin/storage";
 import { getCodeLimits } from "@/lib/auth/accessCodeStore";
@@ -46,6 +47,19 @@ export default async function AdminSettingsPage() {
         <div className="mt-4">
           <CodeLimitsForm initial={codeLimits} />
         </div>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold text-text-primary">Daily Backup</h2>
+        <p className="mt-1 text-sm text-text-secondary">
+          The Excel file saved on the server PC every night, and removing old passes.
+        </p>
+        <Link
+          href="/admin/backup"
+          className="mt-3 inline-block rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+        >
+          Open Backup
+        </Link>
       </section>
 
       <StorageSection

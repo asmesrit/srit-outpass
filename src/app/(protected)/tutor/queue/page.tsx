@@ -3,6 +3,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
+import { needsTutor } from "@/lib/outpass/leave";
 import { getQueuedPasses } from "@/lib/outpass/livePasses";
 import { getClassesForTutor } from "@/lib/tutor/routing";
 import type { OutpassStatus } from "@/lib/types";
@@ -18,12 +19,8 @@ export default async function TutorQueuePage({
   const user = await requireRole(["tutor", "admin"]);
   const { highlight } = await searchParams;
 
-  // Tutor approval doesn't wait on parent verification (the two are
-  // independent tracks — see stateMachine.ts), so a request shows up here
-  // the moment it's submitted, not just once PARENT_VERIFIED. We fetch
-  // every outpass still pre-TUTOR_APPROVED (from the shared queue list) and drop any the tutor has
-  // already decided on (status may not have moved yet if the parent track
-  // is still pending), then filter in JS against which (className, year)
+  // Only leave needs a tutor, and it shows up here the moment it's submitted.
+  // The passes come from the shared queue list. We filter in JS against which (className, year)
   // combos this tutor is assigned to (see src/lib/tutor/routing.ts) —
   // `studentSnapshot` already carries both fields, so no extra per-student
   // reads are needed here. Admin sees every class's queue (acting as the
@@ -35,7 +32,7 @@ export default async function TutorQueuePage({
 
   const myOutpasses = (await getQueuedPasses())
     .filter((o) => TUTOR_STATUSES.includes(o.status))
-    .filter((o) => !o.tutorApproval)
+    .filter(needsTutor)
     .filter(
       (o) =>
         isAdmin ||
@@ -46,13 +43,13 @@ export default async function TutorQueuePage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh view={isAdmin ? "queue" : "tutor"} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Approval Queue</h1>
+          <h1 className="text-2xl font-semibold text-text-primary">Leave Requests</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Outpass requests from your students awaiting your approval. You
-            can approve before or after the warden&apos;s parent verification.
+            Your students&apos; leave requests. Ordinary outpasses don&apos;t need your
+            approval.
           </p>
         </div>
         {myOutpasses.length > 0 && (
@@ -67,7 +64,7 @@ export default async function TutorQueuePage({
           <EmptyState
             icon="check"
             title="You're all caught up"
-            description="No outpass requests are waiting on your approval right now."
+            description="No leave requests are waiting for your approval."
           />
         </div>
       ) : (

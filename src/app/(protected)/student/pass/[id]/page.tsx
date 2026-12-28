@@ -1,4 +1,3 @@
-import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import clsx from "clsx";
@@ -11,6 +10,7 @@ import { canTransition, isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
 import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { extensionRequestDeadline } from "@/lib/outpass/extension";
+import { requestTypeLabel } from "@/lib/outpass/leave";
 import { formatDateTime } from "@/lib/formatDate";
 import type { Outpass } from "@/lib/types";
 import { CancelButton } from "./CancelButton";
@@ -63,10 +63,15 @@ function buildSteps(outpass: Outpass): Step[] {
       label: "Parent Verified",
       state: parentDeclined ? "failed" : parentApproved ? "done" : "pending",
     },
-    {
-      label: "Tutor Approved",
-      state: tutorRejected ? "failed" : tutorApproved ? "done" : "pending",
-    },
+    // Only leave needs the tutor.
+    ...(outpass.isLeave || outpass.tutorApproval
+      ? [
+          {
+            label: "Tutor Approved",
+            state: (tutorRejected ? "failed" : tutorApproved ? "done" : "pending") as StepState,
+          },
+        ]
+      : []),
     {
       label: "Deputy Warden Approved",
       state:
@@ -186,14 +191,7 @@ export default async function OutpassDetailPage({
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <AutoRefresh passId={outpass.id} />
-      <Link
-        href="/student/history"
-        className="text-sm text-text-secondary hover:text-text-primary"
-      >
-        ← Back to history
-      </Link>
-
-      <div className="mt-3 flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold text-text-primary">
           {outpass.passCode}
         </h1>
@@ -207,6 +205,10 @@ export default async function OutpassDetailPage({
           Details
         </h2>
         <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <dt className="text-xs text-text-secondary">Type</dt>
+            <dd className="text-sm font-medium text-text-primary">{requestTypeLabel(outpass)}</dd>
+          </div>
           <div className="sm:col-span-2">
             <dt className="text-xs text-text-secondary">Reason</dt>
             <dd className="text-sm font-medium text-text-primary">
@@ -284,8 +286,10 @@ export default async function OutpassDetailPage({
           </h2>
           <p className="mt-1 text-xs text-text-secondary">
             {showPdfLink
-              ? "Show this to security at the gate — or they can type the code below."
-              : "Your tutor or warden can scan this to jump straight to this request."}
+              ? "Show this at the gate from " +
+                formatDateTime(outpass.leavingDateTime) +
+                ". You can't leave earlier."
+              : "Your warden can scan this to open your request."}
           </p>
           <Image
             src={qrDataUrl}

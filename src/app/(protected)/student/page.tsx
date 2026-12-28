@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -23,7 +24,7 @@ export default async function StudentDashboardPage() {
     .collection("outpasses")
     .where("studentId", "==", user.uid)
     .orderBy("createdAt", "desc")
-    .limit(10)
+    .limit(6)
     .select(...PASS_LIST_FIELDS)
     .get();
 
@@ -33,6 +34,8 @@ export default async function StudentDashboardPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-10">
+      {/* Every step of a request also notifies the student. */}
+      <AutoRefresh view="notifications" intervalMs={120_000} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-[1.6rem] font-semibold tracking-tight text-text-primary">
           Welcome, {user.name.split(" ")[0]}

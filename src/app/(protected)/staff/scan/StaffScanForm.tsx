@@ -12,9 +12,7 @@ const READER_ID = "staff-qr-reader";
 const RESUME_DELAY_MS = 2200;
 
 /**
- * Camera-based "scan to act" for tutors/wardens/admin — an alternative to
- * browsing their own dashboard/queue for a specific student's request (see
- * src/lib/outpass/staffScan.ts for how the destination is resolved).
+ * Scanning a pass opens its page, with everything this person can do on it.
  * Adapted from security/scan/QrScanForm.tsx; same Html5Qrcode lifecycle and
  * the same reasons for each try/catch (see that file's comments).
  */
@@ -51,7 +49,7 @@ export function StaffScanForm() {
       } catch {
         if (!cancelled) {
           setCameraError(
-            "Couldn't access the camera. Check permissions to use this page."
+            "Couldn't access the camera. Allow the camera, or search below."
           );
         }
       }

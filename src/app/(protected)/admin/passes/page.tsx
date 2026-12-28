@@ -81,7 +81,7 @@ export default async function AdminPassesPage({
           {outpasses.map((outpass) => (
             <li key={outpass.id}>
               <Link
-                href={`/admin/passes/${outpass.id}`}
+                href={`/staff/pass/${outpass.id}`}
                 className="flex items-center justify-between gap-3 rounded-lg border border-surface-border bg-surface-card px-4 py-3 shadow-sm transition hover:border-primary/40"
               >
                 <div>

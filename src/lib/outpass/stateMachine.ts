@@ -4,15 +4,11 @@ import type { OutpassStatus } from "@/lib/types";
 // Server actions MUST call assertTransition() before writing any `status`
 // change to Firestore so illegal jumps are rejected consistently everywhere.
 //
-// Tutor approval is a pure side-channel signature — it never gates the
-// deputy/chief warden chain. A tutor can approve or reject at any point
-// from submission up to (and even after) the parent-verification call,
-// but the ONLY thing that ever unblocks the deputy warden is the parent
-// being verified; the warden never waits on the tutor (tutors aren't
-// always reachable — holidays, weekends, etc). Tutor rejection is the one
-// exception that still closes the whole request (see approveAsTutor in
-// wardenActions.ts) — rejecting is a real stop, just approving isn't a
-// real "go".
+// The tutor has no status of their own here, because only leave needs them
+// (see leave.ts). They can approve or reject leave at any point from
+// submission until the deputy warden acts, and approveAsDeputyWarden in
+// wardenActions.ts waits for them. A tutor's rejection closes the request.
+// An ordinary outpass never involves the tutor.
 //
 // Happy path:
 //   DRAFT -> PENDING_SLOT -> SLOT_ALLOTTED -> PARENT_VERIFIED

@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { UserProfile, UserRole } from "@/lib/types";
-import { pickPrimaryRole } from "@/lib/roles";
-import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 import { UserMenu } from "@/components/UserMenu";
 import { MobileNav } from "@/components/MobileNav";
 import { NotificationBell } from "@/components/NotificationBell";
@@ -19,26 +18,32 @@ const NAV_ITEMS_BY_ROLE: Record<UserRole, NavItem[]> = {
     { href: "/student/history", label: "History" },
   ],
   tutor: [
-    { href: "/tutor/queue", label: "Approval Queue" },
     { href: "/staff/scan", label: "Scan QR" },
+    { href: "/tutor/queue", label: "Leave Requests" },
   ],
   deputy_warden: [
+    { href: "/staff/scan", label: "Scan QR" },
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
-    { href: "/staff/scan", label: "Scan QR" },
     { href: "/staff/students", label: "Students" },
+    { href: "/staff/substitute", label: "Substitute" },
   ],
   chief_warden: [
+    { href: "/staff/scan", label: "Scan QR" },
     { href: "/warden/dashboard", label: "Dashboard" },
     { href: "/warden/slots", label: "Allot Slots" },
-    { href: "/staff/scan", label: "Scan QR" },
+    { href: "/staff/substitute", label: "Substitute" },
   ],
   security: [
     { href: "/security/scan", label: "Scan QR" },
     { href: "/security/manual", label: "Manual Entry" },
   ],
-  print_shop: [{ href: "/print-shop/queue", label: "Print Queue" }],
+  print_shop: [
+    { href: "/staff/scan", label: "Scan QR" },
+    { href: "/print-shop/queue", label: "Print Queue" },
+  ],
   admin: [
+    { href: "/staff/scan", label: "Scan QR" },
     { href: "/admin/users", label: "Users" },
     { href: "/staff/students", label: "Students" },
     { href: "/admin/academics", label: "Academics" },
@@ -71,7 +76,7 @@ function navItemsForRoles(roles: UserRole[]): NavItem[] {
 const MENU_SIZES = [
   { upTo: 3, nav: "md:flex", user: "md:block", button: "md:hidden" },
   { upTo: 5, nav: "lg:flex", user: "lg:block", button: "lg:hidden" },
-  { upTo: 7, nav: "xl:flex", user: "xl:block", button: "xl:hidden" },
+  { upTo: 8, nav: "xl:flex", user: "xl:block", button: "xl:hidden" },
 ];
 const ALWAYS_BUTTON = { nav: "", user: "", button: "" };
 

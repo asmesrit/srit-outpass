@@ -2,24 +2,17 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signInWithCustomToken, signOut } from "firebase/auth";
-import {
-  ROLE_HOME_ROUTES,
-  establishSession,
-  signInErrorMessage,
-  signInWithGoogle,
-  signInWithIdentifier,
-} from "@/lib/firebase/auth-helpers";
+import { establishSession, signInErrorMessage, signInWithGoogle, signInWithIdentifier } from "@/lib/firebase/auth-helpers";
 import { prepareGoogleSignIn } from "@/lib/auth/firstSignIn";
-import { pickPrimaryRole } from "@/lib/roles";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 import { auth } from "@/lib/firebase/client";
 import { Footer } from "@/components/Footer";
+import { openWithFullLoad } from "@/lib/fullPageLoad";
 import { PORTAL_URL } from "@/lib/portal";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState<"google" | "password" | null>(null);
@@ -49,7 +42,7 @@ export default function LoginPage() {
       // onboarding (no users/{uid} profile yet) — send them to sign-up to
       // complete it instead of erroring, since clicking "Sign in" instead
       // of "Sign up" is an easy mistake for a first-time student to make.
-      router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
+      openWithFullLoad((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch (err) {
       setError(signInErrorMessage(err, "Google sign-in failed. Please try again."));
       setLoading(null);
@@ -63,7 +56,7 @@ export default function LoginPage() {
     try {
       await signInWithIdentifier(identifier, password);
       const roles = await establishSession();
-      router.push((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
+      openWithFullLoad((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch (err) {
       setError(
         signInErrorMessage(

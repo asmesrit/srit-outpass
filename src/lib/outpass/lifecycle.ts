@@ -2,6 +2,7 @@ import "server-only";
 
 import { adminDb } from "@/lib/firebase/admin";
 import { formatDateTime } from "@/lib/formatDate";
+import { warnIfBackupMissed } from "@/lib/backup/state";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { LATE_RETURN_GRACE_MINUTES, isUnresolvedLateReturn } from "@/lib/outpass/lateness";
 import { getWardenUidsFor } from "@/lib/warden/routing";
@@ -49,6 +50,7 @@ export async function syncPassLifecycle(): Promise<void> {
   const now = Date.now();
   if (now - lastSyncAt < SYNC_INTERVAL_MS) return;
   lastSyncAt = now;
+  await warnIfBackupMissed();
 
   try {
     const stateRef = adminDb.collection("config").doc("passSync");
@@ -134,6 +136,6 @@ async function notifyOverdue(outpass: Outpass): Promise<void> {
   await notifyUsers([...new Set([...deputies, ...chiefs])], {
     title: "Student overdue",
     body: `${outpass.studentSnapshot.name} (${outpass.passCode}) was expected back by ${expected} and has not returned.`,
-    data: { url: `/warden/approve/${outpass.id}` },
+    data: { url: `/staff/pass/${outpass.id}` },
   });
 }

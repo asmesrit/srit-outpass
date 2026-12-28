@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { recordGateScan } from "@/lib/outpass/securityActions";
 
 type Result = { kind: "success" | "error"; text: string } | null;
@@ -12,6 +13,7 @@ type Result = { kind: "success" | "error"; text: string } | null;
  * not a form you deliberate over.
  */
 export function GateScanForm() {
+  const reload = useReloadAfterChange();
   const [code, setCode] = useState("");
   const [result, setResult] = useState<Result>(null);
   const [isPending, startTransition] = useTransition();
@@ -28,6 +30,7 @@ export function GateScanForm() {
     startTransition(async () => {
       const res = await recordGateScan(value, direction);
       if (res.ok) {
+        reload();
         setResult({
           kind: "success",
           text: `${res.message}: ${res.studentName}`,

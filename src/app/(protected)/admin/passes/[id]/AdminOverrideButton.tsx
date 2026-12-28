@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { adminOverrideApprove } from "@/lib/outpass/adminActions";
 
 export function AdminOverrideButton({
@@ -12,7 +12,7 @@ export function AdminOverrideButton({
   outpassId: string;
   disabled: boolean;
 }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -23,7 +23,7 @@ export function AdminOverrideButton({
       const result = await adminOverrideApprove(outpassId);
       if (result.ok) {
         setDone(true);
-        router.refresh();
+        reload();
       } else {
         setError(result.error);
       }

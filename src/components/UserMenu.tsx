@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import type { UserProfile } from "@/lib/types";
 import { formatRoles } from "@/lib/roles";
+import { openWithFullLoad } from "@/lib/fullPageLoad";
 import { PORTAL_URL } from "@/lib/portal";
 
 function initialsFor(name: string): string {
@@ -20,7 +20,6 @@ export function UserMenu({ user }: { user: UserProfile }) {
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -48,8 +47,8 @@ export function UserMenu({ user }: { user: UserProfile }) {
         // server cookie clear above is what actually matters for access.
       });
     } finally {
-      router.push("/login");
-      router.refresh();
+      // A full load, so no remembered page is left for the next person.
+      openWithFullLoad("/login");
     }
   }
 

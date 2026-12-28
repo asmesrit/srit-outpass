@@ -6,15 +6,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
-import {
-  ROLE_HOME_ROUTES,
-  establishSession,
-  signInErrorMessage,
-  signInWithGoogle,
-} from "@/lib/firebase/auth-helpers";
+import { establishSession, signInErrorMessage, signInWithGoogle } from "@/lib/firebase/auth-helpers";
 import { checkAccessCode, startStudentOnboarding } from "@/lib/auth/studentOnboarding";
 import { COLLEGE_EMAIL_DOMAIN } from "@/lib/collegeEmail";
-import { pickPrimaryRole } from "@/lib/roles";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 import { Footer } from "@/components/Footer";
 
 export default function SignupPage() {

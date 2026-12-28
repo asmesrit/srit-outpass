@@ -2,127 +2,128 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
-import { findOutpassByCode } from "@/lib/outpass/securityActions";
-import { isTutorResponsibleFor } from "@/lib/tutor/routing";
-import { isWardenResponsibleFor } from "@/lib/warden/routing";
-import type { AcademicYear, Outpass, UserProfile } from "@/lib/types";
+import { findOutpassByCode } from "@/lib/outpass/findPass";
+import { getPassesLeavingToday, getQueuedPasses, getRecentGatePasses, PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
+import { getPassAccess } from "@/lib/outpass/passAccess";
+import type { Outpass, OutpassStatus, UserRole } from "@/lib/types";
+
+// Scanning or searching for a pass. Both lead to /staff/pass/[id], which shows
+// everything about it and whatever this person can do next.
+
+const STAFF: UserRole[] = ["tutor", "deputy_warden", "chief_warden", "security", "print_shop", "admin"];
 
 export type LocateOutpassResult =
   | { ok: true; redirectUrl: string; message: string }
   | { ok: false; error: string };
 
-const TUTOR_ACTIONABLE_STATUSES: Outpass["status"][] = [
-  "PENDING_SLOT",
-  "SLOT_ALLOTTED",
-  "PARENT_VERIFIED",
-];
+function failure(err: unknown): { ok: false; error: string } {
+  return {
+    ok: false,
+    error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+  };
+}
+
+/** Finds the pass in a scanned QR code. */
+export async function locateOutpassForStaff(code: string): Promise<LocateOutpassResult> {
+  const user = await requireRole(STAFF);
+  try {
+    const trimmed = code.trim();
+    if (!trimmed) throw new Error("No code scanned.");
+    const outpass = await findOutpassByCode(trimmed);
+    const { refusal } = await getPassAccess(user, outpass);
+    if (refusal) throw new Error(refusal);
+    return {
+      ok: true,
+      redirectUrl: `/staff/pass/${outpass.id}`,
+      message: `Opening ${outpass.studentSnapshot.name}'s pass.`,
+    };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+export interface FoundPass {
+  id: string;
+  name: string;
+  passCode: string;
+  status: OutpassStatus;
+  leavingDateTime: string;
+}
+
+export type SearchPassesResult = { ok: true; passes: FoundPass[] } | { ok: false; error: string };
+
+const MAX_RESULTS = 10;
 
 /**
- * Resolves what a scanning tutor/warden/admin should do next for a scanned
- * pass (by passCode or doc id), as an alternative to browsing their
- * dashboard/queue — "scan the QR and update it" rather than hunt for the
- * matching card. Never performs the action itself; only points the caller
- * at the existing page that does (/warden/slots, /warden/verify/[id],
- * /tutor/queue, /warden/approve/[id]), re-using the same authorization
- * checks those pages' own actions already enforce.
+ * Finds passes by pass code (or just its last digits), register number, or
+ * part of a student's name. Names are looked up among current passes only,
+ * which are already in memory.
  */
-export async function locateOutpassForStaff(
-  passCodeOrId: string
-): Promise<LocateOutpassResult> {
-  const user = await requireRole(["tutor", "deputy_warden", "chief_warden", "admin"]);
+export async function searchPasses(text: string): Promise<SearchPassesResult> {
+  const user = await requireRole(STAFF);
   try {
-    const trimmed = passCodeOrId.trim();
-    if (!trimmed) throw new Error("No code scanned.");
+    const term = text.trim().replace(/\s+/g, " ");
+    if (term.length < 2) throw new Error("Type a pass code, register number or name.");
+    const passes = adminDb.collection("outpasses");
+    const found = new Map<string, Outpass>();
+    const add = (docs: { id: string; data(): object | undefined }[]) =>
+      docs.forEach((doc) => found.set(doc.id, { ...doc.data(), id: doc.id } as Outpass));
 
-    const { id, data: outpass } = await findOutpassByCode(trimmed);
-
-    if (["CLOSED_DECLINED", "CLOSED_REJECTED", "CANCELLED", "CLOSED_COMPLETED"].includes(
-      outpass.status
-    )) {
-      throw new Error(`This pass is already closed (${outpass.status}).`);
+    const code = /^\d{1,6}$/.test(term)
+      ? `SRIT-${new Date().getFullYear()}-${term.padStart(6, "0")}`
+      : term.toUpperCase();
+    if (code.startsWith("SRIT-")) {
+      add((await passes.where("passCode", "==", code).limit(1).select(...PASS_LIST_FIELDS).get()).docs);
     }
-
-    const isAdmin = user.roles.includes("admin");
-    if (isAdmin) {
-      return {
-        ok: true,
-        redirectUrl: `/admin/passes/${id}`,
-        message: `Opening ${outpass.studentSnapshot.name}'s pass.`,
-      };
+    const students = await adminDb
+      .collection("users")
+      .where("registerNumber", "==", term.toUpperCase())
+      .limit(1)
+      .select()
+      .get();
+    const student = students.docs[0];
+    if (student) {
+      const latest = await passes
+        .where("studentId", "==", student.id)
+        .orderBy("createdAt", "desc")
+        .limit(5)
+        .select(...PASS_LIST_FIELDS)
+        .get();
+      add(latest.docs);
     }
-
-    const studentSnap = await adminDb.collection("users").doc(outpass.studentId).get();
-    const student = studentSnap.data() as UserProfile | undefined;
-    const className = student?.className ?? outpass.studentSnapshot.className;
-    const year = (student?.year ?? outpass.studentSnapshot.year) as AcademicYear;
-    const hostelId = student?.hostelId;
-
-    // Tutor approval is independent of the parent/warden track, so a tutor
-    // who hasn't decided yet can act regardless of status (see
-    // stateMachine.ts) — check this first.
-    if (
-      user.roles.includes("tutor") &&
-      !outpass.tutorApproval &&
-      TUTOR_ACTIONABLE_STATUSES.includes(outpass.status) &&
-      (await isTutorResponsibleFor(user.uid, className, year))
-    ) {
-      return {
-        ok: true,
-        redirectUrl: `/tutor/queue?highlight=${id}`,
-        message: `Opening ${outpass.studentSnapshot.name}'s request in your queue.`,
-      };
-    }
-
-    const isWarden = user.roles.includes("deputy_warden") || user.roles.includes("chief_warden");
-    if (isWarden && hostelId) {
-      const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
-      const responsibleDeputy =
-        user.roles.includes("deputy_warden") &&
-        (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
-      const responsibleChief =
-        user.roles.includes("chief_warden") &&
-        (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
-
-      if ((responsibleDeputy || responsibleChief) && outpass.status === "PENDING_SLOT") {
-        return {
-          ok: true,
-          redirectUrl: `/warden/slots?highlight=${id}`,
-          message: `Opening ${outpass.studentSnapshot.name}'s request — allot their slot.`,
-        };
-      }
-      if ((responsibleDeputy || responsibleChief) && outpass.status === "SLOT_ALLOTTED") {
-        return {
-          ok: true,
-          redirectUrl: `/warden/verify/${id}`,
-          message: `Opening ${outpass.studentSnapshot.name}'s parent-verification call.`,
-        };
-      }
-      if (
-        responsibleDeputy &&
-        (outpass.status === "PARENT_VERIFIED" || outpass.status === "TUTOR_APPROVED")
-      ) {
-        return {
-          ok: true,
-          redirectUrl: `/warden/approve/${id}`,
-          message: `Opening ${outpass.studentSnapshot.name}'s pass for your approval.`,
-        };
-      }
-      if (responsibleChief && outpass.status === "DEPUTY_WARDEN_APPROVED") {
-        return {
-          ok: true,
-          redirectUrl: `/warden/approve/${id}`,
-          message: `Opening ${outpass.studentSnapshot.name}'s pass for your approval.`,
-        };
+    if (found.size === 0 && term.length >= 3 && !/^\d+$/.test(term)) {
+      const lists = await Promise.all([
+        getQueuedPasses(),
+        getPassesLeavingToday(),
+        getRecentGatePasses(),
+      ]);
+      for (const outpass of lists.flat()) {
+        if (outpass.studentSnapshot.name.toLowerCase().includes(term.toLowerCase())) {
+          found.set(outpass.id, outpass);
+        }
       }
     }
 
-    throw new Error(
-      `This pass isn't awaiting your action right now (status: ${outpass.status}).`
-    );
+    const allowed: FoundPass[] = [];
+    let refusal: string | null = null;
+    for (const outpass of found.values()) {
+      if (allowed.length === MAX_RESULTS) break;
+      const access = await getPassAccess(user, outpass);
+      if (access.refusal) {
+        refusal = access.refusal;
+        continue;
+      }
+      allowed.push({
+        id: outpass.id,
+        name: outpass.studentSnapshot.name,
+        passCode: outpass.passCode,
+        status: outpass.status,
+        leavingDateTime: outpass.leavingDateTime,
+      });
+    }
+    if (allowed.length === 0) throw new Error(refusal ?? "No pass found. Check the spelling or number.");
+    return { ok: true, passes: allowed };
   } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
-    };
+    return failure(err);
   }
 }

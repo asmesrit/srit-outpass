@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getDeputyBlockIds } from "@/lib/auth/accessCodeStore";
+import { getDeputyBlocks } from "@/lib/warden/routing";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyUsers } from "@/lib/notifications";
 import { getWardenUidsFor } from "@/lib/warden/routing";
@@ -12,7 +12,7 @@ import type { UserProfile } from "@/lib/types";
 
 /** The blocks whose students this person may approve and correct. Null means all. */
 export async function getManagedBlockIds(user: UserProfile): Promise<string[] | null> {
-  return user.roles.includes("admin") ? null : getDeputyBlockIds(user.uid);
+  return user.roles.includes("admin") ? null : getDeputyBlocks(user.uid);
 }
 
 export const managesBlock = (blockIds: string[] | null, hostelId: string | undefined): boolean =>

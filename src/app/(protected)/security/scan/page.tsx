@@ -18,7 +18,7 @@ export default async function SecurityScanPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh view="gate" />
       <h1 className="text-2xl font-semibold text-text-primary">Scan QR</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Point the camera at the student&apos;s printed or on-screen QR code. Can&apos;t

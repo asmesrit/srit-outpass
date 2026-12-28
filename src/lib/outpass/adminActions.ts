@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyUser } from "@/lib/notifications";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
+import { needsTutor } from "@/lib/outpass/leave";
 import { signatureForSigning } from "@/lib/signatures";
 import type { ApprovalRecord, Outpass } from "@/lib/types";
 
@@ -81,7 +82,7 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
         parentResponse: "approved",
       };
     }
-    if (!outpass.tutorApproval) {
+    if (needsTutor(outpass)) {
       updates.tutorApproval = adminApproval;
     }
     if (!outpass.deputyWardenApproval) {

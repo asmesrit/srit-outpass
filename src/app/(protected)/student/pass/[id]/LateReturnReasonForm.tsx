@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { submitLateReturnReason } from "@/lib/outpass/studentActions";
 
 export function LateReturnReasonForm({ outpassId }: { outpassId: string }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [reason, setReason] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function LateReturnReasonForm({ outpassId }: { outpassId: string }) {
     setIsPending(true);
     const result = await submitLateReturnReason(outpassId, reason.trim());
     if (result.ok) {
-      router.refresh();
+      reload();
     } else {
       setError(result.error);
     }

@@ -10,6 +10,7 @@ import { assertTransition } from "@/lib/outpass/stateMachine";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
+import { isPastTime } from "@/lib/formatDate";
 import { signatureForSigning } from "@/lib/signatures";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
 import { getWardenUidsFor } from "@/lib/warden/routing";
@@ -24,14 +25,25 @@ import type {
 const createOutpassSchema = z
   .object({
     reason: z.string().trim().min(1, "Please provide a reason for leaving"),
-    leavingDateTime: z.string().refine((v) => !Number.isNaN(Date.parse(v)), {
-      message: "Leaving date/time is invalid",
-    }),
+    isLeave: z.boolean({ error: "Choose whether this is an outpass or leave" }),
+    // Stored in one format, because lists compare and sort these as text.
+    leavingDateTime: z
+      .string()
+      .refine((v) => !Number.isNaN(Date.parse(v)), {
+        message: "Leaving date/time is invalid",
+        abort: true,
+      })
+      .refine((v) => !isPastTime(v), {
+        message: "The leaving time has already gone. Choose a time from now onwards.",
+      })
+      .transform((v) => new Date(v).toISOString()),
     enteringDateTimeExpected: z
       .string()
       .refine((v) => !Number.isNaN(Date.parse(v)), {
         message: "Expected return date/time is invalid",
-      }),
+        abort: true,
+      })
+      .transform((v) => new Date(v).toISOString()),
   })
   .refine(
     (data) =>
@@ -139,6 +151,7 @@ export async function createOutpass(
     studentId: user.uid,
     studentSnapshot,
     reason: parsed.reason,
+    isLeave: parsed.isLeave,
     leavingDateTime: parsed.leavingDateTime,
     enteringDateTimeExpected: parsed.enteringDateTimeExpected,
     enteringDateTimeActual: null,
@@ -174,8 +187,8 @@ export async function createOutpass(
 
     if (uids.size > 0) {
       await notifyUsers([...uids], {
-        title: "New outpass request",
-        body: `${user.name} requested an outpass`,
+        title: parsed.isLeave ? "New leave request" : "New outpass request",
+        body: `${user.name} requested ${parsed.isLeave ? "leave" : "an outpass"}`,
         data: { url: "/warden/dashboard" },
       });
     }
@@ -184,19 +197,18 @@ export async function createOutpass(
     console.error("createOutpass: failed to notify wardens", err);
   }
 
-  // Tutor approval doesn't wait on slot allotment or parent verification
-  // (see stateMachine.ts), so the tutor can act the moment this is
-  // submitted — notify them right away rather than only once the parent
-  // track completes. Tutor is whoever is assigned to this student's class
-  // (see src/lib/tutor/routing.ts), not a field on the student's own
-  // profile.
+  // Only leave needs the tutor. They can act the moment it is submitted,
+  // before or after the parent call. The tutor is whoever is assigned to this
+  // student's class (see src/lib/tutor/routing.ts).
   try {
-    const tutorUids = await getTutorUidsForClass(user.className!, user.year as AcademicYear);
+    const tutorUids = parsed.isLeave
+      ? await getTutorUidsForClass(user.className!, user.year as AcademicYear)
+      : [];
     if (tutorUids.length > 0) {
       await notifyUsers(tutorUids, {
-        title: "New outpass request",
+        title: "New leave request",
         body: `${user.name} is awaiting your approval`,
-        data: { url: "/tutor/queue" },
+        data: { url: `/staff/pass/${docRef.id}` },
       });
     }
   } catch (err) {

@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
+import { openWithFullLoad } from "@/lib/fullPageLoad";
 import { PORTAL_URL } from "@/lib/portal";
 import type { UserProfile } from "@/lib/types";
 import type { NavItem } from "@/components/AppHeader";
@@ -20,7 +20,6 @@ export function MobileNav({
   className: string;
 }) {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
 
   // Keep the body from scrolling behind the open mobile menu.
   useEffect(() => {
@@ -33,8 +32,8 @@ export function MobileNav({
   async function handleLogout() {
     await fetch("/api/auth/session", { method: "DELETE" });
     await signOut(auth).catch(() => {});
-    router.push("/login");
-    router.refresh();
+    // A full load, so no remembered page is left for the next person.
+    openWithFullLoad("/login");
   }
 
   return (

@@ -61,3 +61,42 @@ export function getISTDayRange(now: Date = new Date()): { start: string; end: st
   const end = new Date(istMidnight + 24 * 60 * 60 * 1000 - IST_OFFSET_MS);
   return { start: start.toISOString(), end: end.toISOString() };
 }
+
+/** e.g. "Tue, 29 Dec 2026" */
+export function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", {
+    timeZone: IST_TIME_ZONE,
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/** A date and time as a `datetime-local` input holds it, in IST. */
+export function toInputValue(date: Date = new Date()): string {
+  return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+/**
+ * The moment typed into a `datetime-local` input. Always read as IST, so a
+ * phone set to another time zone can't shift it. Null if it isn't a date.
+ */
+export function fromInputValue(value: string): string | null {
+  const ms = Date.parse(`${value.slice(0, 16)}:00+05:30`);
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/** The calendar day in IST, e.g. "2026-12-29". */
+export function dayKey(iso: string): string {
+  return toInputValue(new Date(iso)).slice(0, 10);
+}
+
+/**
+ * True for a time that has already gone. Inputs only hold whole minutes, so the
+ * current minute counts as now, and one more allows for a slow connection.
+ */
+export function isPastTime(iso: string, now: number = Date.now()): boolean {
+  const minute = 60 * 1000;
+  return Date.parse(iso) < Math.floor(now / minute) * minute - minute;
+}

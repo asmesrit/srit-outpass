@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { locateOutpassForStaff } from "@/lib/outpass/staffScan";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { recordGateScan } from "@/lib/outpass/securityActions";
 
-type Direction = "exit" | "entry";
+// "details" opens the pass, where the exit or return can be recorded too.
+type Direction = "exit" | "entry" | "details";
 type Result = { kind: "success" | "error"; text: string } | null;
 
 const READER_ID = "qr-reader";
@@ -19,6 +23,8 @@ const RESUME_DELAY_MS = 1800;
  * permission, damaged QR, etc).
  */
 export function QrScanForm() {
+  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [direction, setDirection] = useState<Direction>("exit");
   const [result, setResult] = useState<Result>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -94,7 +100,18 @@ export function QrScanForm() {
       // mid-shift session expiry would leave the scanner stuck on
       // "Checking…" forever with no way to recover except a reload.
       try {
+        if (directionRef.current === "details") {
+          const found = await locateOutpassForStaff(decodedText);
+          setResult(
+            found.ok
+              ? { kind: "success", text: found.message }
+              : { kind: "error", text: found.error }
+          );
+          if (found.ok) router.push(found.redirectUrl);
+          return;
+        }
         const res = await recordGateScan(decodedText, directionRef.current);
+        if (res.ok) reload();
         setResult(
           res.ok
             ? { kind: "success", text: `${res.message}: ${res.studentName}` }
@@ -129,11 +146,11 @@ export function QrScanForm() {
         }
       }
     };
-  }, []);
+  }, [router, reload]);
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <button
           type="button"
           onClick={() => setDirection("exit")}
@@ -155,6 +172,17 @@ export function QrScanForm() {
           }
         >
           Scan for Return
+        </button>
+        <button
+          type="button"
+          onClick={() => setDirection("details")}
+          className={
+            direction === "details"
+              ? "rounded-lg bg-primary px-6 py-4 text-base font-bold text-white"
+              : "rounded-lg border border-surface-border bg-surface-card px-6 py-4 text-base font-semibold text-text-secondary hover:bg-surface"
+          }
+        >
+          Show Details
         </button>
       </div>
 

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
-import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
-import { pickPrimaryRole } from "@/lib/roles";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 
 // This is the PWA's start_url — every single app launch from the installed
 // icon hits this page. ROLE_HOME_ROUTES[...] evaluating to undefined (role

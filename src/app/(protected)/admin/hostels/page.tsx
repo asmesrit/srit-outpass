@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { deleteWardenAssignment } from "@/lib/admin/setupActions";
@@ -80,6 +81,13 @@ export default async function AdminHostelsPage() {
         </h2>
         <p className="mt-1 text-xs text-text-secondary">
           If a floor has no deputy warden, its requests go to every deputy warden of that block.
+        </p>
+        <p className="mt-1 text-xs text-text-secondary">
+          Warden on leave?{" "}
+          <Link href="/staff/substitute" className="font-semibold text-primary hover:underline">
+            Choose a substitute
+          </Link>{" "}
+          instead of changing the assignment.
         </p>
         <div className="mt-3">
           <CreateWardenAssignmentForm hostels={hostels} wardens={wardens} />

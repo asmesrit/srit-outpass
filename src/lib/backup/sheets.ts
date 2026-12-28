@@ -1,0 +1,241 @@
+import "server-only";
+
+import { FieldPath } from "firebase-admin/firestore";
+import type { DocumentData, Query, QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { adminDb } from "@/lib/firebase/admin";
+import { toInputValue } from "@/lib/formatDate";
+import { requestTypeLabel } from "@/lib/outpass/leave";
+import { ROLE_LABELS } from "@/lib/roles";
+import type {
+  ApprovalRecord,
+  Department,
+  Hostel,
+  Outpass,
+  TutorAssignment,
+  UserProfile,
+  UserRole,
+  WardenAssignment,
+  WardenLeave,
+} from "@/lib/types";
+
+// What goes into the nightly Excel file, one entry per sheet. Passes only ever
+// grow, so each night asks for those changed since the last backup; the other
+// sheets are small and are read whole.
+
+const PAGE_SIZE = 200;
+const STAFF_ROLES = (Object.keys(ROLE_LABELS) as UserRole[]).filter((role) => role !== "student");
+
+export interface SheetPage {
+  rows: { id: string; cells: string[]; raw: string }[];
+  /** Pass this back as `after` for the next page. Null on the last one. */
+  next: string | null;
+}
+
+interface SheetDefinition {
+  name: string;
+  title: string;
+  /** Keep rows from earlier backups, replacing only those sent again. */
+  keepOld: boolean;
+  columns: string[];
+  read: (since: string, after: string | null) => Promise<SheetPage>;
+}
+
+const text = (value: unknown): string =>
+  // Control characters aren't allowed in an Excel file.
+  value === null || value === undefined
+    ? ""
+    : String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, "");
+
+/** "2026-12-29 17:00", which sorts correctly in Excel. */
+const time = (iso: string | null | undefined): string =>
+  iso && !Number.isNaN(Date.parse(iso)) ? toInputValue(new Date(iso)).replace("T", " ") : "";
+
+const yesNo = (value: boolean) => (value ? "Yes" : "No");
+
+/** The whole record, for rebuilding the database, without images or device tokens. */
+function rawOf(doc: QueryDocumentSnapshot): string {
+  const data = doc.data();
+  delete data.fcmTokens;
+  return JSON.stringify({ id: doc.id, ...data }, (_key, value) =>
+    typeof value === "string" && value.startsWith("data:") ? "(image)" : value
+  );
+}
+
+function toPage<T>(
+  docs: QueryDocumentSnapshot[],
+  cells: (item: T) => unknown[],
+  next: (last: QueryDocumentSnapshot) => string
+): SheetPage {
+  return {
+    rows: docs.map((doc) => ({
+      id: doc.id,
+      cells: cells({ id: doc.id, ...doc.data() } as T).map(text),
+      raw: rawOf(doc),
+    })),
+    next: docs.length === PAGE_SIZE ? next(docs[docs.length - 1]!) : null,
+  };
+}
+
+/** A page of a small collection, in document order. */
+async function readById<T>(
+  query: Query<DocumentData>,
+  after: string | null,
+  cells: (item: T) => unknown[]
+): Promise<SheetPage> {
+  let page = query.orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+  if (after) page = page.startAfter(after);
+  return toPage((await page.get()).docs, cells, (last) => last.id);
+}
+
+const NAMES_MAX_AGE_MS = 10 * 60 * 1000;
+let staffNames: { at: number; names: Promise<Map<string, string>> } | null = null;
+
+/** Names of staff and hostels by id, kept for the few minutes one backup takes. */
+function getNames(): Promise<Map<string, string>> {
+  if (staffNames && Date.now() - staffNames.at < NAMES_MAX_AGE_MS) return staffNames.names;
+  const names = Promise.all([
+    adminDb.collection("users").where("roles", "array-contains-any", STAFF_ROLES).select("name").get(),
+    adminDb.collection("hostels").select("name").get(),
+  ]).then((snaps) => new Map(snaps.flatMap((s) => s.docs).map((d) => [d.id, String(d.get("name"))])));
+  staffNames = { at: Date.now(), names };
+  names.catch(() => (staffNames = null));
+  return names;
+}
+
+const PASS_COLUMNS = [
+  "Pass Code", "Status", "Type", "Student", "Register Number", "Class", "Year", "Hostel",
+  "Floor", "Room", "Parent Phone", "Reason", "Requested", "Leaving", "Return By", "Left",
+  "Returned", "Late Reason", "Parent Call", "Parent Answer", "Verified By", "Tutor", "Tutor Time",
+  "Deputy Warden", "Deputy Time", "Chief Warden", "Chief Time", "Extension", "Cancel Reason",
+  "Last Change",
+];
+
+async function readPasses(since: string, after: string | null): Promise<SheetPage> {
+  const names = await getNames();
+  const nameOf = (uid: string | null | undefined) => (uid ? (names.get(uid) ?? uid) : "");
+  const approval = (a: ApprovalRecord | null) =>
+    a ? [`${nameOf(a.by)}${a.decision === "rejected" ? " (rejected)" : ""}`, time(a.at)] : ["", ""];
+
+  let query = adminDb
+    .collection("outpasses")
+    .where("updatedAt", ">=", since)
+    .orderBy("updatedAt")
+    .orderBy(FieldPath.documentId())
+    .limit(PAGE_SIZE);
+  if (after) query = query.startAfter(...after.split("|"));
+
+  return toPage<Outpass>(
+    (await query.get()).docs,
+    (o) => {
+      const s = o.studentSnapshot;
+      const ext = o.extensionRequest;
+      return [
+        o.passCode, o.status, requestTypeLabel(o), s.name, s.registerNumber, s.className, s.year,
+        s.hostelName, s.floor, s.roomNo, s.parentPhone, o.reason, time(o.createdAt),
+        time(o.leavingDateTime), time(o.enteringDateTimeExpected), time(o.gateExitScan?.scannedAt),
+        time(o.enteringDateTimeActual), o.lateReturnReason, time(o.verificationSlotDateTime),
+        o.verification?.parentResponse, nameOf(o.verification?.verifiedBy),
+        ...approval(o.tutorApproval), ...approval(o.deputyWardenApproval),
+        ...approval(o.chiefWardenApproval),
+        ext && `${ext.status}: ${time(ext.newEnteringDateTimeExpected)}, ${ext.reason}`,
+        o.cancellationReason, time(o.updatedAt),
+      ];
+    },
+    (last) => `${last.get("updatedAt")}|${last.id}`
+  );
+}
+
+const withHostelNames =
+  <T>(query: () => Query<DocumentData>, cells: (item: T, nameOf: (id?: string) => string) => unknown[]) =>
+  async (_since: string, after: string | null) => {
+    const names = await getNames();
+    const nameOf = (id?: string) => (id ? (names.get(id) ?? id) : "");
+    return readById<T>(query(), after, (item) => cells(item, nameOf));
+  };
+
+export const BACKUP_SHEETS: SheetDefinition[] = [
+  { name: "passes", title: "Passes", keepOld: true, columns: PASS_COLUMNS, read: readPasses },
+  {
+    name: "students",
+    title: "Students",
+    keepOld: false,
+    columns: [
+      "Name", "Register Number", "Class", "Year", "Hostel", "Floor", "Room", "Phone",
+      "Parent Phone", "College Email", "Personal Email", "Can Log In", "Approval", "Joined",
+    ],
+    read: withHostelNames<UserProfile>(
+      () => adminDb.collection("users").where("roles", "array-contains", "student"),
+      (u, nameOf) => [
+        u.name, u.registerNumber, u.className, u.year, nameOf(u.hostelId), u.floor, u.roomNo,
+        u.phone, u.parentPhone, u.email, u.personalEmail, yesNo(u.active !== false),
+        u.approval?.status ?? "approved", time(u.createdAt),
+      ]
+    ),
+  },
+  {
+    name: "staff",
+    title: "Staff",
+    keepOld: false,
+    columns: ["Name", "Roles", "Email", "Phone", "Designation", "Can Log In", "Joined"],
+    read: withHostelNames<UserProfile>(
+      () => adminDb.collection("users").where("roles", "array-contains-any", STAFF_ROLES),
+      (u) => [
+        u.name, u.roles.map((role) => ROLE_LABELS[role]).join(", "), u.email, u.phone,
+        u.designation, yesNo(u.active !== false), time(u.createdAt),
+      ]
+    ),
+  },
+  {
+    name: "hostels",
+    title: "Hostels",
+    keepOld: false,
+    columns: ["Name", "Type", "Floors"],
+    read: withHostelNames<Hostel>(
+      () => adminDb.collection("hostels"),
+      (h) => [h.name, h.type, (h.floors ?? []).join(", ")]
+    ),
+  },
+  {
+    name: "wardens",
+    title: "Wardens",
+    keepOld: false,
+    columns: ["Warden", "Level", "Hostel", "Floors", "Year"],
+    read: withHostelNames<WardenAssignment>(
+      () => adminDb.collection("wardenAssignments"),
+      (a, nameOf) => [
+        nameOf(a.wardenUid), ROLE_LABELS[a.level], nameOf(a.hostelId),
+        a.floors?.length ? a.floors.join(", ") : "All", a.year,
+      ]
+    ),
+  },
+  {
+    name: "substitutes",
+    title: "Substitutes",
+    keepOld: false,
+    columns: ["Warden", "Substitute", "From", "Until"],
+    read: withHostelNames<WardenLeave>(
+      () => adminDb.collection("wardenLeaves"),
+      (l) => [l.wardenName, l.substituteName, time(l.startsAt), time(l.endsAt)]
+    ),
+  },
+  {
+    name: "departments",
+    title: "Departments",
+    keepOld: false,
+    columns: ["Department", "Classes"],
+    read: withHostelNames<Department>(
+      () => adminDb.collection("departments"),
+      (d) => [d.name, d.classes.join(", ")]
+    ),
+  },
+  {
+    name: "tutors",
+    title: "Tutors",
+    keepOld: false,
+    columns: ["Tutor", "Class", "Year"],
+    read: withHostelNames<TutorAssignment>(
+      () => adminDb.collection("tutorAssignments"),
+      (t, nameOf) => [nameOf(t.tutorUid), t.className, t.year]
+    ),
+  },
+];

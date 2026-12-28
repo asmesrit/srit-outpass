@@ -1,15 +1,22 @@
 import "server-only";
 
+import { randomUUID } from "crypto";
 import { cache } from "react";
+import type { DocumentReference } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
-import { PASS_LIST_FIELDS, getQueuedPasses } from "@/lib/outpass/livePasses";
 import {
+  getOverduePasses,
+  getPassesAwaitingExtension,
+  getQueuedPasses,
+} from "@/lib/outpass/livePasses";
+import {
+  applyLeaves,
   wardensFor,
   type Assignment,
   type StudentPlace,
   type WardenLevel,
 } from "@/lib/warden/coverage";
-import type { Outpass, OutpassStatus, UserProfile } from "@/lib/types";
+import type { Outpass, OutpassStatus, UserProfile, WardenLeave } from "@/lib/types";
 
 // Warden routing helpers.
 //
@@ -17,7 +24,8 @@ import type { Outpass, OutpassStatus, UserProfile } from "@/lib/types";
 // floor, via the `wardenAssignments` collection. The matching rule itself is
 // `wardensFor` in ./coverage. These helpers are the single source of truth for
 // "is this warden allowed to act on this student's outpass" and "what should
-// this warden's queue show" — never duplicate this matching logic inline in a
+// this warden's queue show" — including while a warden is away and a substitute
+// does their work. Never duplicate this matching logic inline in a
 // server action; import from here instead.
 
 /** Returns the deduped UIDs of the wardens responsible for a student at `level`. */
@@ -25,16 +33,7 @@ export async function getWardenUidsFor(
   place: StudentPlace,
   level: WardenLevel
 ): Promise<string[]> {
-  const snap = await adminDb
-    .collection("wardenAssignments")
-    .where("hostelId", "==", place.hostelId)
-    .where("level", "==", level)
-    .get();
-  return wardensFor(
-    snap.docs.map((doc) => doc.data() as Assignment),
-    place,
-    level
-  );
+  return wardensFor(await listAssignments(), place, level);
 }
 
 /**
@@ -93,36 +92,120 @@ export async function getOutpassesForWarden(
 export async function getPendingExtensionsForWarden(wardenUid: string): Promise<Outpass[]> {
   if (!(await hasAssignment(wardenUid, "deputy_warden"))) return [];
 
-  const snap = await adminDb
-    .collection("outpasses")
-    .where("extensionRequest.status", "==", "pending")
-    .select(...PASS_LIST_FIELDS)
-    .get();
-  return keepForWarden(
-    snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Outpass),
-    wardenUid,
-    "deputy_warden"
-  );
+  return keepForWarden(await getPassesAwaitingExtension(), wardenUid, "deputy_warden");
 }
 
-// The queues need everyone's assignments, to know when a floor has nobody.
-// They rarely change, so they are remembered for a minute rather than read
-// again on every refresh. Only lists use this: the permission checks above
-// always read the current ones.
-const ASSIGNMENTS_MAX_AGE_MS = 60 * 1000;
-let remembered: { at: number; assignments: Assignment[] } | null = null;
+// Everyone's assignments are kept in memory, because reading them all for every
+// approval and refresh would use up the free plan's daily reads. They stay
+// correct because each use first reads one small document that changes whenever
+// the admin changes an assignment, on whichever server that happened.
+const linksVersionRef = () => adminDb.collection("config").doc("wardenLinks");
+// For assignments edited by hand in the Firebase console, which don't change it.
+const RELOAD_ASSIGNMENTS_MS = 60 * 60 * 1000;
+let remembered: {
+  version: string | null;
+  loadedAt: number;
+  checkedAt: number;
+  assignments: Assignment[];
+  // Those not over yet, including ones that haven't started.
+  leaves: WardenLeave[];
+} | null = null;
 
-const listAssignments = cache(async (): Promise<Assignment[]> => {
-  if (!remembered || Date.now() - remembered.at > ASSIGNMENTS_MAX_AGE_MS) {
-    const snap = await adminDb.collection("wardenAssignments").get();
-    remembered = { at: Date.now(), assignments: snap.docs.map((doc) => doc.data() as Assignment) };
+// Once per request, however many times a page or action asks.
+const readLinksNow = cache(() => readLinks(0));
+
+/** Who does what right now. A leave starts and ends by the clock, with no reads. */
+async function readAssignments(maxAgeMs: number): Promise<Assignment[]> {
+  const { assignments, leaves } = await (maxAgeMs > 0 ? readLinks(maxAgeMs) : readLinksNow());
+  return applyLeaves(assignments, leaves, new Date().toISOString());
+}
+
+async function readLinks(maxAgeMs: number) {
+  const now = Date.now();
+  if (maxAgeMs > 0 && remembered && now - remembered.checkedAt < maxAgeMs) return remembered;
+
+  // Read before the assignments: if one changes in between, the next use
+  // sees a newer version and loads them again.
+  const version = ((await linksVersionRef().get()).data()?.version as string | undefined) ?? null;
+  if (
+    remembered &&
+    remembered.version === version &&
+    now - remembered.loadedAt < RELOAD_ASSIGNMENTS_MS
+  ) {
+    remembered.checkedAt = now;
+    return remembered;
   }
-  return remembered.assignments;
-});
 
-/** Call after changing `wardenAssignments`, so the queues follow at once. */
-export function forgetAssignments(): void {
-  remembered = null;
+  const [assignmentDocs, leaveDocs] = await Promise.all([
+    adminDb.collection("wardenAssignments").get(),
+    adminDb.collection("wardenLeaves").where("endsAt", ">=", new Date(now).toISOString()).get(),
+  ]);
+  remembered = {
+    version,
+    loadedAt: now,
+    checkedAt: now,
+    assignments: assignmentDocs.docs.map((doc) => doc.data() as Assignment),
+    leaves: leaveDocs.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as WardenLeave),
+  };
+  return remembered;
+}
+
+const listAssignments = cache(() => readAssignments(0));
+
+/** Add to the same batch or transaction as any change to `wardenAssignments` or `wardenLeaves`. */
+export function markAssignmentsChanged(writer: {
+  set(ref: DocumentReference, data: { version: string }): unknown;
+}): void {
+  writer.set(linksVersionRef(), { version: randomUUID() });
+}
+
+/** Leaves that are on now or still to come, the earliest first. */
+export async function listWardenLeaves(): Promise<WardenLeave[]> {
+  const now = new Date().toISOString();
+  return (await readLinksNow()).leaves
+    .filter((l) => l.endsAt > now)
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+/** The levels a warden was assigned by the admin, whether or not they are away. */
+export async function getAssignedLevels(): Promise<Map<string, Set<WardenLevel>>> {
+  const levels = new Map<string, Set<WardenLevel>>();
+  for (const { wardenUid, level } of (await readLinksNow()).assignments) {
+    levels.set(wardenUid, (levels.get(wardenUid) ?? new Set()).add(level));
+  }
+  return levels;
+}
+
+/** The blocks a deputy warden looks after right now. */
+export async function getDeputyBlocks(uid: string): Promise<string[]> {
+  const own = (await listAssignments()).filter(
+    (a) => a.wardenUid === uid && a.level === "deputy_warden"
+  );
+  return [...new Set(own.map((a) => a.hostelId))];
+}
+
+/**
+ * Everything that should make this warden's open pages reload: their queue,
+ * extension requests and overdue students. For the background check only.
+ */
+export async function getPassesConcerningWarden(
+  wardenUid: string,
+  maxAgeMs: number
+): Promise<Outpass[]> {
+  const [assignments, queued, extensions, overdue] = await Promise.all([
+    readAssignments(maxAgeMs),
+    getQueuedPasses(maxAgeMs),
+    getPassesAwaitingExtension(maxAgeMs),
+    getOverduePasses(maxAgeMs),
+  ]);
+  return [...queued, ...extensions, ...overdue].filter(({ studentSnapshot: s }) => {
+    // Can't tell without another read, so let it reload everyone.
+    if (!s.hostelId) return true;
+    const place: StudentPlace = { hostelId: s.hostelId, year: s.year, floor: s.floor };
+    return (["deputy_warden", "chief_warden"] as const).some((level) =>
+      wardensFor(assignments, place, level).includes(wardenUid)
+    );
+  });
 }
 
 async function hasAssignment(wardenUid: string, level?: WardenLevel): Promise<boolean> {

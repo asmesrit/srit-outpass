@@ -5,7 +5,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { EXTENSION_CUTOFF_HOURS, extensionRequestDeadline } from "@/lib/outpass/extension";
-import { formatDateTime } from "@/lib/formatDate";
+import { formatDateTime, isPastTime } from "@/lib/formatDate";
 import type { AcademicYear, ExtensionRequest, Outpass, UserProfile } from "@/lib/types";
 
 // Lets a student push back an already-issued pass's return time (e.g. an
@@ -66,6 +66,9 @@ export async function requestExtension(
     if (Number.isNaN(Date.parse(newEnteringDateTimeExpected))) {
       throw new Error("The new return time is invalid.");
     }
+    if (isPastTime(newEnteringDateTimeExpected)) {
+      throw new Error("The new return time has already gone.");
+    }
     if (
       Date.parse(newEnteringDateTimeExpected) <= Date.parse(outpass.enteringDateTimeExpected)
     ) {
@@ -89,7 +92,7 @@ export async function requestExtension(
     const now = new Date().toISOString();
     const extensionRequest: ExtensionRequest = {
       requestedAt: now,
-      newEnteringDateTimeExpected,
+      newEnteringDateTimeExpected: new Date(newEnteringDateTimeExpected).toISOString(),
       reason: trimmedReason,
       status: "pending",
     };
@@ -112,7 +115,7 @@ export async function requestExtension(
       await notifyUsers(chiefWardenUids, {
         title: "Extension requested (FYI)",
         body: `${outpass.studentSnapshot.name} (${outpass.passCode}) requested more time — deputy warden will decide.`,
-        data: { url: `/warden/approve/${outpassId}` },
+        data: { url: `/staff/pass/${outpassId}` },
       });
     }
 
@@ -150,6 +153,9 @@ export async function decideExtension(
 
     const now = new Date().toISOString();
     const newEnteringDateTimeExpected = outpass.extensionRequest.newEnteringDateTimeExpected;
+    if (decision === "approved" && isPastTime(newEnteringDateTimeExpected)) {
+      throw new Error("The return time asked for has already gone, so this can only be declined.");
+    }
     // The pass may have gone OVERDUE while this request was waiting. Extra
     // time puts it back to simply OUT. Written directly rather than allowed
     // in stateMachine.ts, where it would also let the gate record a second
@@ -188,7 +194,7 @@ export async function decideExtension(
       await notifyUsers(chiefWardenUids, {
         title: `Extension ${decision}`,
         body: `${outpass.studentSnapshot.name}'s (${outpass.passCode}) extension request was ${decision} by the deputy warden.`,
-        data: { url: `/warden/approve/${outpassId}` },
+        data: { url: `/staff/pass/${outpassId}` },
       });
     }
 

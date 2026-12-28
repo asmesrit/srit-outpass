@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { decideExtension } from "@/lib/outpass/extensionActions";
 
 export function ExtensionDecisionActions({ outpassId }: { outpassId: string }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -14,7 +14,7 @@ export function ExtensionDecisionActions({ outpassId }: { outpassId: string }) {
     startTransition(async () => {
       const result = await decideExtension(outpassId, decision);
       if (result.ok) {
-        router.refresh();
+        reload();
       } else {
         setError(result.error);
       }

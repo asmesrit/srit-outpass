@@ -14,7 +14,7 @@ export default async function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh view="notifications" />
       <h1 className="text-2xl font-semibold text-text-primary">Notifications</h1>
       <div className="mt-6">
         {notifications.length === 0 ? (

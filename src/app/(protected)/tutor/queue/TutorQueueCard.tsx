@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { approveAsTutor } from "@/lib/outpass/wardenActions";
 
 export function TutorQueueCard({ outpassId }: { outpassId: string }) {
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<"approved" | "rejected" | null>(null);
@@ -15,6 +17,7 @@ export function TutorQueueCard({ outpassId }: { outpassId: string }) {
       const result = await approveAsTutor(outpassId, decision);
       if (result.ok) {
         setDone(decision);
+        reload();
       } else {
         setError(result.error);
       }
@@ -25,7 +28,7 @@ export function TutorQueueCard({ outpassId }: { outpassId: string }) {
     return (
       <p className="mt-4 text-sm font-medium text-text-secondary">
         {done === "approved"
-          ? "Approved. This will move to the deputy warden once parent verification is also complete."
+          ? "Approved. The deputy warden can approve it once the parent is verified."
           : "Rejected."}
       </p>
     );

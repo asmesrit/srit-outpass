@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
+import { FutureTimeInput } from "@/components/FutureTimeInput";
+import { fromInputValue } from "@/lib/formatDate";
 import { requestExtension } from "@/lib/outpass/extensionActions";
 
 export function RequestExtensionForm({ outpassId }: { outpassId: string }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [open, setOpen] = useState(false);
   const [newReturn, setNewReturn] = useState("");
   const [reason, setReason] = useState("");
@@ -14,7 +16,8 @@ export function RequestExtensionForm({ outpassId }: { outpassId: string }) {
 
   async function handleSubmit() {
     setError(null);
-    if (!newReturn) {
+    const newReturnIso = fromInputValue(newReturn);
+    if (!newReturnIso) {
       setError("Please choose a new return date/time.");
       return;
     }
@@ -23,15 +26,9 @@ export function RequestExtensionForm({ outpassId }: { outpassId: string }) {
       return;
     }
     setIsPending(true);
-    // datetime-local input produces a local time string with no timezone
-    // offset — convert to a real ISO instant before sending it on.
-    const result = await requestExtension(
-      outpassId,
-      new Date(newReturn).toISOString(),
-      reason.trim()
-    );
+    const result = await requestExtension(outpassId, newReturnIso, reason.trim());
     if (result.ok) {
-      router.refresh();
+      reload();
       setOpen(false);
     } else {
       setError(result.error);
@@ -61,9 +58,8 @@ export function RequestExtensionForm({ outpassId }: { outpassId: string }) {
         <label htmlFor="newReturn" className="mb-1 block text-xs font-medium text-text-primary">
           New expected return
         </label>
-        <input
+        <FutureTimeInput
           id="newReturn"
-          type="datetime-local"
           value={newReturn}
           onChange={(e) => setNewReturn(e.target.value)}
           className="w-full rounded-md border border-surface-border bg-surface-card px-3 py-2 text-sm text-text-primary outline-none focus:border-primary"

@@ -124,6 +124,16 @@ service cloud.firestore {
     }
 
     // ---------------------------------------------------------------------
+    // wardenLeaves/{id}
+    // Substitutes for wardens who are away. Written only by Server Actions,
+    // which check that the substitute has the same role.
+    // ---------------------------------------------------------------------
+    match /wardenLeaves/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------------------
     // tutorAssignments/{id}
     // ---------------------------------------------------------------------
     match /tutorAssignments/{id} {

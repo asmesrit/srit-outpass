@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { markVerified } from "@/lib/outpass/wardenActions";
 
 export function VerifyActions({ outpassId }: { outpassId: string }) {
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<"approved" | "declined" | null>(null);
@@ -14,6 +16,7 @@ export function VerifyActions({ outpassId }: { outpassId: string }) {
       const result = await markVerified(outpassId, decision);
       if (result.ok) {
         setDone(decision);
+        reload();
       } else {
         setError(result.error);
       }

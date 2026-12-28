@@ -9,7 +9,8 @@ import {
   type AccessCodeLimits,
 } from "@/lib/accessCodes";
 import { toActionResult, type ActionResult } from "@/lib/admin/result";
-import { accessCodeRef, getCodeLimits, getDeputyBlockIds } from "@/lib/auth/accessCodeStore";
+import { accessCodeRef, getCodeLimits } from "@/lib/auth/accessCodeStore";
+import { getDeputyBlocks } from "@/lib/warden/routing";
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { countOf } from "@/lib/names";
@@ -56,7 +57,7 @@ export async function createAccessCode(
     }
 
     if (!isAdmin) {
-      const own = await getDeputyBlockIds(user.uid);
+      const own = await getDeputyBlocks(user.uid);
       if (!parsed.hostelId || !own.includes(parsed.hostelId)) {
         throw new Error("You can only create codes for your own block.");
       }

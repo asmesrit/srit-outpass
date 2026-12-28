@@ -1,0 +1,246 @@
+# Saves the Outpass app's data as an Excel file. Windows Task Scheduler runs it
+# at 11:59 PM, and every hour in case that run was missed. It needs nothing
+# installed: only the PowerShell 5.1 that comes with Windows.
+#
+#   <folder>\Outpass_2026-12-28.xlsx   the backups, each with all the data
+#   <folder>\Program\data              the passes so far, and full records (raw)
+#   <folder>\Program\backup.log        what happened
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2
+$program = Split-Path -Parent $MyInvocation.MyCommand.Path
+$folder = Split-Path -Parent $program
+$data = Join-Path $program 'data'
+$logFile = Join-Path $program 'backup.log'
+$stateFile = Join-Path $program 'state.json'
+$runNowFile = Join-Path $program 'run-now'
+$utf8 = New-Object Text.UTF8Encoding $false
+
+function Write-Log([string]$message) {
+  [IO.File]::AppendAllText($logFile, "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $message`r`n", $utf8)
+}
+
+# Anything that goes wrong before the backup itself starts.
+trap { Write-Log "FAILED $($_.Exception.Message)"; exit 1 }
+
+# --- Is a backup due? --------------------------------------------------------
+$started = Get-Date
+$state = @{ lastGood = $null; coveredTo = ''; passes = -1 }
+if (Test-Path -LiteralPath $stateFile) {
+  try {
+    $saved = [IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
+    $state = @{ lastGood = $saved.lastGood; coveredTo = $saved.coveredTo; passes = $saved.passes }
+  } catch { Write-Log 'NOTE state.json could not be read (perhaps after a power cut), so everything is fetched again' }
+}
+$forced = Test-Path -LiteralPath $runNowFile
+$due = $started.Date.AddHours(23).AddMinutes(59)
+if ($started -lt $due) { $due = $due.AddDays(-1) }
+if (-not $forced -and $state.lastGood -and
+    [DateTime]::ParseExact($state.lastGood, 's', [Globalization.CultureInfo]::InvariantCulture) -ge $due) { exit 0 }
+# A late run is for the night it missed, so it carries that day's date.
+$day = if ($forced -or -not $state.lastGood) { $started } else { $due }
+
+# --- Talking to the site ------------------------------------------------------
+Add-Type -AssemblyName System.Security, System.IO.Compression, System.IO.Compression.FileSystem
+$settings = [IO.File]::ReadAllText((Join-Path $program 'settings.json')) | ConvertFrom-Json
+$key = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect(
+    [IO.File]::ReadAllBytes((Join-Path $program 'key.dat')), $null, 'LocalMachine'))
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+function Invoke-Site([string]$query, $body, [int]$tries = 5) {
+  for ($try = 1; ; $try++) {
+    $web = New-Object Net.WebClient
+    $web.Encoding = $utf8
+    $web.Headers.Add('Authorization', "Bearer $key")
+    try {
+      if ($null -eq $body) { $reply = $web.DownloadString("$($settings.site)/api/backup$query") }
+      else {
+        $web.Headers.Add('Content-Type', 'application/json; charset=utf-8')
+        $reply = $web.UploadString("$($settings.site)/api/backup", ($body | ConvertTo-Json -Compress))
+      }
+      return $reply | ConvertFrom-Json
+    } catch {
+      $cause = $_.Exception.GetBaseException()
+      $response = if ($cause -is [Net.WebException]) { $cause.Response } else { $null }
+      $code = if ($response) { [int]$response.StatusCode } else { 0 }
+      if ($code -eq 401) { throw 'The site refused the backup key. Create a new key in the admin panel and run setup again.' }
+      if ($try -ge $tries) { throw "The site did not answer properly: $($cause.Message)" }
+      Start-Sleep -Seconds (5 * $try * $try)
+    } finally { $web.Dispose() }
+  }
+}
+
+# --- Writing Excel ------------------------------------------------------------
+$main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+$rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+$pkg = 'http://schemas.openxmlformats.org/package/2006'
+
+function Add-Part($zip, [string]$name, [string]$content) {
+  $writer = New-Object IO.StreamWriter ($zip.CreateEntry($name).Open()), $utf8
+  try { $writer.Write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + $content) } finally { $writer.Dispose() }
+}
+
+function Add-Sheet($zip, [int]$number, $columns, $rows) {
+  $writer = New-Object IO.StreamWriter ($zip.CreateEntry("xl/worksheets/sheet$number.xml").Open()), $utf8
+  try {
+    $writer.Write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
+    $writer.Write("<worksheet xmlns=`"$main`"><sheetViews><sheetView workbookViewId=`"0`"><pane ySplit=`"1`" topLeftCell=`"A2`" activePane=`"bottomLeft`" state=`"frozen`"/></sheetView></sheetViews>")
+    $writer.Write("<cols><col min=`"1`" max=`"$($columns.Count)`" width=`"20`" customWidth=`"1`"/></cols><sheetData>")
+    $line = New-Object Text.StringBuilder
+    [void]$line.Append('<row>')
+    foreach ($name in $columns) { [void]$line.Append('<c s="1" t="inlineStr"><is><t>').Append([Security.SecurityElement]::Escape($name)).Append('</t></is></c>') }
+    $writer.Write($line.Append('</row>').ToString())
+    foreach ($row in $rows) {
+      [void]$line.Clear().Append('<row>')
+      foreach ($cell in $row) {
+        if ($cell) { [void]$line.Append('<c t="inlineStr"><is><t xml:space="preserve">').Append([Security.SecurityElement]::Escape($cell)).Append('</t></is></c>') }
+        else { [void]$line.Append('<c/>') }
+      }
+      $writer.Write($line.Append('</row>').ToString())
+    }
+    $writer.Write('</sheetData></worksheet>')
+  } finally { $writer.Dispose() }
+}
+
+function Save-Workbook([string]$path, $sheets) {
+  if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+  $zip = [IO.Compression.ZipFile]::Open($path, 'Create')
+  try {
+    $types = ''; $list = ''; $links = ''
+    for ($i = 1; $i -le $sheets.Count; $i++) {
+      $types += "<Override PartName=`"/xl/worksheets/sheet$i.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml`"/>"
+      $list += "<sheet name=`"$($sheets[$i - 1].title)`" sheetId=`"$i`" r:id=`"rId$i`"/>"
+      $links += "<Relationship Id=`"rId$i`" Type=`"$rel/worksheet`" Target=`"worksheets/sheet$i.xml`"/>"
+    }
+    Add-Part $zip '[Content_Types].xml' "<Types xmlns=`"$pkg/content-types`"><Default Extension=`"rels`" ContentType=`"application/vnd.openxmlformats-package.relationships+xml`"/><Default Extension=`"xml`" ContentType=`"application/xml`"/><Override PartName=`"/xl/workbook.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml`"/><Override PartName=`"/xl/styles.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml`"/>$types</Types>"
+    Add-Part $zip '_rels/.rels' "<Relationships xmlns=`"$pkg/relationships`"><Relationship Id=`"rId1`" Type=`"$rel/officeDocument`" Target=`"xl/workbook.xml`"/></Relationships>"
+    Add-Part $zip 'xl/workbook.xml' "<workbook xmlns=`"$main`" xmlns:r=`"$rel`"><sheets>$list</sheets></workbook>"
+    Add-Part $zip 'xl/_rels/workbook.xml.rels' "<Relationships xmlns=`"$pkg/relationships`">$links<Relationship Id=`"rIdStyles`" Type=`"$rel/styles`" Target=`"styles.xml`"/></Relationships>"
+    Add-Part $zip 'xl/styles.xml' "<styleSheet xmlns=`"$main`"><fonts count=`"2`"><font><sz val=`"11`"/><name val=`"Calibri`"/></font><font><b/><sz val=`"11`"/><name val=`"Calibri`"/></font></fonts><fills count=`"2`"><fill><patternFill patternType=`"none`"/></fill><fill><patternFill patternType=`"gray125`"/></fill></fills><borders count=`"1`"><border/></borders><cellStyleXfs count=`"1`"><xf/></cellStyleXfs><cellXfs count=`"2`"><xf fontId=`"0`"/><xf fontId=`"1`" applyFont=`"1`"/></cellXfs></styleSheet>"
+    for ($i = 1; $i -le $sheets.Count; $i++) { Add-Sheet $zip $i $sheets[$i - 1].columns $sheets[$i - 1].rows }
+  } finally { $zip.Dispose() }
+}
+
+# Opens the finished file again and counts its rows, so a damaged file is never
+# reported as a good backup.
+function Test-Workbook([string]$path, $sheets) {
+  $zip = [IO.Compression.ZipFile]::OpenRead($path)
+  try {
+    for ($i = 1; $i -le $sheets.Count; $i++) {
+      $reader = [Xml.XmlReader]::Create($zip.GetEntry("xl/worksheets/sheet$i.xml").Open())
+      $count = 0
+      try { while ($reader.Read()) { if ($reader.NodeType -eq 'Element' -and $reader.LocalName -eq 'row') { $count++ } } } finally { $reader.Dispose() }
+      if ($count -ne $sheets[$i - 1].rows.Count + 1) { throw "The saved file is damaged ($($sheets[$i - 1].title))." }
+    }
+  } finally { $zip.Dispose() }
+}
+
+# --- The backup ---------------------------------------------------------------
+function Get-Sheet($sheet) {
+  $rows = New-Object Collections.Specialized.OrderedDictionary
+  $store = Join-Path $data "$($sheet.name).csv"
+  $since = ''
+  if ($sheet.keepOld -and (Test-Path -LiteralPath $store)) {
+    foreach ($old in Import-Csv -LiteralPath $store -Encoding UTF8) {
+      $fields = $old.PSObject.Properties
+      # A column added to the app later is blank for older rows.
+      $rows[$old.'#id'] = [string[]]@(foreach ($name in $sheet.columns) { if ($fields[$name]) { $fields[$name].Value } else { '' } })
+    }
+    # Ask only for changes, but only if nothing is missing from the copy here;
+    # otherwise everything is fetched again.
+    if ($state.coveredTo -and $rows.Count -eq $state.passes) {
+      # Ten minutes of overlap for changes that were being saved at the time.
+      $since = ([DateTimeOffset]::Parse($state.coveredTo, [Globalization.CultureInfo]::InvariantCulture)).UtcDateTime.AddMinutes(-10).ToString("yyyy-MM-ddTHH:mm:ss.fff'Z'")
+    } elseif ($state.coveredTo) { Write-Log "NOTE The saved copy was incomplete ($($rows.Count) of $($state.passes) passes), so everything was fetched again" }
+  }
+
+  $raw = Join-Path $data "$($sheet.name).raw.new"
+  $rawWriter = New-Object IO.StreamWriter $raw, $false, $utf8
+  $after = ''
+  try {
+    do {
+      $page = Invoke-Site "?sheet=$($sheet.name)&since=$([Uri]::EscapeDataString($since))&after=$([Uri]::EscapeDataString($after))" $null
+      foreach ($row in @($page.rows)) {
+        $rows[$row.id] = [string[]]@($row.cells)
+        $rawWriter.WriteLine($row.raw)
+      }
+      $after = $page.next
+    } while ($after)
+  } finally { $rawWriter.Dispose() }
+
+  @{ name = $sheet.name; title = $sheet.title; keepOld = $sheet.keepOld; columns = @($sheet.columns); byId = $rows; rows = @($rows.Values); raw = $raw; store = $store }
+}
+
+function Save-Store($sheet) {
+  $new = "$($sheet.store).new"
+  $writer = New-Object IO.StreamWriter $new, $false, (New-Object Text.UTF8Encoding $true)
+  try {
+    $quote = { param($cells) '"' + ((@($cells) | ForEach-Object { "$_".Replace('"', '""') }) -join '","') + '"' }
+    $writer.WriteLine((& $quote (@('#id') + $sheet.columns)))
+    foreach ($id in $sheet.byId.Keys) { $writer.WriteLine((& $quote (@($id) + $sheet.byId[$id]))) }
+  } finally { $writer.Dispose() }
+  Move-Item -LiteralPath $new -Destination $sheet.store -Force
+}
+
+function Invoke-Backup {
+  [void](New-Item -ItemType Directory -Force -Path $data)
+  $info = Invoke-Site '' $null
+  $sheets = @(foreach ($sheet in $info.sheets) { Get-Sheet $sheet })
+
+  $name = "Outpass_$($day.ToString('yyyy-MM-dd')).xlsx"
+  $temp = Join-Path $program 'new.xlsx'
+  Save-Workbook $temp $sheets
+  Test-Workbook $temp $sheets
+  try { Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force }
+  catch {
+    # Today's file is open in Excel.
+    $name = "Outpass_$($day.ToString('yyyy-MM-dd'))_$($started.ToString('HHmm')).xlsx"
+    Move-Item -LiteralPath $temp -Destination (Join-Path $folder $name) -Force
+  }
+
+  foreach ($sheet in $sheets) {
+    if ($sheet.keepOld) {
+      Save-Store $sheet
+      # Changed passes get a file of their own each day; the rest is replaced.
+      $target = Join-Path $data "$($sheet.name)-$($started.ToString('yyyy-MM-dd-HHmmss')).jsonl"
+    } else { $target = Join-Path $data "$($sheet.name).jsonl" }
+    Move-Item -LiteralPath $sheet.raw -Destination $target -Force
+  }
+  $passes = @($sheets | Where-Object { $_.name -eq 'passes' })[0].rows.Count
+  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $state.lastGood; coveredTo = $info.now; passes = $passes } | ConvertTo-Json), $utf8)
+
+  $warning = ''
+  if ($settings.secondFolder) {
+    # Copying to a folder that is gone would quietly make a file with its name.
+    try {
+      if (-not (Test-Path -LiteralPath $settings.secondFolder -PathType Container)) { throw "not found" }
+      Copy-Item -LiteralPath (Join-Path $folder $name) -Destination $settings.secondFolder -Force
+    } catch { $warning = "The second copy could not be saved in $($settings.secondFolder)."; Write-Log "WARNING $warning" }
+  }
+
+  $report = @{ action = 'saved'; file = $name; passes = $passes; coveredTo = $info.now; computer = $env:COMPUTERNAME }
+  if ($warning) { $report.warning = $warning }
+  [void](Invoke-Site '' $report)
+
+  # Only now is it finished; until here, the next hourly run starts again.
+  [IO.File]::WriteAllText($stateFile, (@{ lastGood = $started.ToString('s'); coveredTo = $info.now; passes = $passes } | ConvertTo-Json), $utf8)
+  if (Test-Path -LiteralPath $runNowFile) { Remove-Item -LiteralPath $runNowFile -Force }
+  Write-Log "SAVED $name with $passes passes"
+}
+
+try {
+  if ((Test-Path -LiteralPath $logFile) -and (Get-Item -LiteralPath $logFile).Length -gt 1MB) {
+    Move-Item -LiteralPath $logFile -Destination "$logFile.old" -Force
+  }
+  Invoke-Backup
+} catch {
+  $reason = $_.Exception.Message
+  try { [void](Invoke-Site '' @{ action = 'failed'; error = $reason.Substring(0, [Math]::Min(400, $reason.Length)) } 1) } catch { }
+  Write-Log "FAILED $reason"
+  exit 1
+}
+
+# Clearing old notifications isn't part of the backup, so a failure here
+# doesn't count against it. At most 6,000 a night, well within the free limit.
+try {
+  for ($i = 0; $i -lt 15; $i++) { if ((Invoke-Site '' @{ action = 'tidy' }).done) { break } }
+} catch { Write-Log "NOTE Old notifications were not cleared: $($_.Exception.Message)" }

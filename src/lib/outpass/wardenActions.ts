@@ -3,8 +3,9 @@
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
-import { formatDateTime } from "@/lib/formatDate";
-import { assertTransition } from "@/lib/outpass/stateMachine";
+import { formatDateTime, isPastTime } from "@/lib/formatDate";
+import { needsTutor } from "@/lib/outpass/leave";
+import { assertTransition, canTransition } from "@/lib/outpass/stateMachine";
 import { signatureForSigning } from "@/lib/signatures";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { getTutorUidsForClass, isTutorResponsibleFor } from "@/lib/tutor/routing";
@@ -68,55 +69,91 @@ async function getStudentProfile(studentId: string): Promise<UserProfile> {
   return snap.data() as UserProfile;
 }
 
+// Enough for a whole hostel leaving on one day. Each transaction may change 500.
+const MAX_SLOTS_AT_ONCE = 300;
+
+export type AllotSlotsResult =
+  | { ok: true; allotted: number; skipped: number }
+  | { ok: false; error: string };
+
 /**
- * Allots the parent-verification call slot. Either a deputy warden or a
- * chief warden covering this student's (hostelId, year) may do this.
+ * Gives one parent-verification call time to one or many students. Either a
+ * deputy or a chief warden covering a student may do this. Requests that
+ * someone else has dealt with in the meantime are skipped.
  */
-export async function allotSlot(
-  outpassId: string,
+export async function allotSlots(
+  outpassIds: string[],
   slotDateTime: string
-): Promise<ActionResult> {
+): Promise<AllotSlotsResult> {
   const user = await requireRole(["deputy_warden", "chief_warden", "admin"]);
   try {
-    const outpass = await getOutpassOrThrow(outpassId);
-
-    assertTransition(outpass.status, "SLOT_ALLOTTED");
-
-    const student = await getStudentProfile(outpass.studentId);
-    const hostelId = student.hostelId;
-    const year = (student.year ?? outpass.studentSnapshot.year) as AcademicYear;
-    if (!hostelId) {
-      throw new Error("Student has no assigned hostel; cannot route this outpass.");
+    const ids = [...new Set(outpassIds)];
+    if (ids.length === 0) throw new Error("Choose at least one student.");
+    if (ids.length > MAX_SLOTS_AT_ONCE) {
+      throw new Error(`Choose ${MAX_SLOTS_AT_ONCE} students or fewer at a time.`);
     }
-    const place = { hostelId, year, floor: outpass.studentSnapshot.floor };
-
-    const responsible =
-      user.roles.includes("admin") ||
-      (await isWardenResponsibleFor(user.uid, place, "deputy_warden")) ||
-      (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
-    if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel, year or floor.");
+    if (Number.isNaN(Date.parse(slotDateTime))) throw new Error("Please choose a date and time.");
+    if (isPastTime(slotDateTime)) {
+      throw new Error("That time has already gone. Choose a time from now onwards.");
     }
+    const slot = new Date(slotDateTime).toISOString();
+    const isAdmin = user.roles.includes("admin");
 
-    const now = new Date().toISOString();
-    await adminDb.collection("outpasses").doc(outpassId).update({
-      status: "SLOT_ALLOTTED",
-      slotAllottedBy: user.uid,
-      slotAllottedAt: now,
-      verificationSlotDateTime: slotDateTime,
-      updatedAt: now,
+    const { studentIds, problem } = await adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...ids.map((id) => adminDb.collection("outpasses").doc(id)));
+      let problem = "";
+      const ready: Outpass[] = [];
+      for (const snap of snaps) {
+        const outpass = { ...snap.data(), id: snap.id } as Outpass;
+        if (!snap.exists || !canTransition(outpass.status, "SLOT_ALLOTTED")) {
+          problem ||= "This request isn't waiting for a slot any more. Refresh the page.";
+        } else if (!isAdmin && !(await coversStudent(user.uid, outpass))) {
+          problem ||= NOT_ASSIGNED;
+        } else {
+          ready.push(outpass);
+        }
+      }
+      const now = new Date().toISOString();
+      for (const outpass of ready) {
+        tx.update(adminDb.collection("outpasses").doc(outpass.id), {
+          status: "SLOT_ALLOTTED",
+          slotAllottedBy: user.uid,
+          slotAllottedAt: now,
+          verificationSlotDateTime: slot,
+          updatedAt: now,
+        });
+      }
+      return { studentIds: ready.map((o) => o.studentId), problem };
     });
+    if (studentIds.length === 0) throw new Error(problem);
 
-    await notifyUser(outpass.studentId, {
+    await notifyUsers([...new Set(studentIds)], {
       title: "Verification slot allotted",
-      body: `Your parent verification call is scheduled for ${formatDateTime(slotDateTime)}.`,
+      body: `Your parent verification call is scheduled for ${formatDateTime(slot)}.`,
       data: { url: "/student" },
     });
-
-    return { ok: true };
+    return { ok: true, allotted: studentIds.length, skipped: ids.length - studentIds.length };
   } catch (err) {
-    return toActionResult(err);
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+    };
   }
+}
+
+const NOT_ASSIGNED = "You are not assigned to this student's hostel, year or floor right now.";
+
+/** Whether this warden looks after the student, at either level. */
+async function coversStudent(uid: string, outpass: Outpass): Promise<boolean> {
+  const s = outpass.studentSnapshot;
+  // Only passes made before the hostel was stored on them need the profile.
+  const hostelId = s.hostelId ?? (await getStudentProfile(outpass.studentId)).hostelId;
+  if (!hostelId) return false;
+  const place = { hostelId, year: s.year, floor: s.floor };
+  return (
+    (await isWardenResponsibleFor(uid, place, "deputy_warden")) ||
+    (await isWardenResponsibleFor(uid, place, "chief_warden"))
+  );
 }
 
 /**
@@ -150,7 +187,7 @@ export async function markVerified(
       (await isWardenResponsibleFor(user.uid, place, "deputy_warden")) ||
       (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel, year or floor.");
+      throw new Error(NOT_ASSIGNED);
     }
 
     const now = new Date().toISOString();
@@ -192,17 +229,15 @@ export async function markVerified(
           data: { url: "/warden/dashboard" },
         });
       }
-      // The tutor isn't a gate anymore, but still nudge them if they
-      // haven't signed yet — their approval is still wanted, just not
-      // blocking.
-      if (!outpass.tutorApproval) {
+      // Remind the tutor if leave is still waiting for them.
+      if (needsTutor(outpass)) {
         const className = student.className ?? outpass.studentSnapshot.className;
         const tutorUids = await getTutorUidsForClass(className, year);
         if (tutorUids.length > 0) {
           await notifyUsers(tutorUids, {
-            title: "Outpass awaiting your approval",
-            body: `${outpass.studentSnapshot.name}'s outpass is awaiting tutor approval.`,
-            data: { url: "/tutor/queue" },
+            title: "Leave awaiting your approval",
+            body: `${outpass.studentSnapshot.name}'s leave is awaiting your approval.`,
+            data: { url: `/staff/pass/${outpassId}` },
           });
         }
       }
@@ -234,13 +269,9 @@ const TUTOR_ACTIONABLE_STATUSES: OutpassStatus[] = [
  * student's (className, year) — via the `tutorAssignments` collection,
  * see src/lib/tutor/routing.ts — may act, verified server-side here.
  *
- * Tutor approval is a pure side-channel signature — it NEVER gates the
- * deputy/chief warden chain (parent verification alone does that; see
- * stateMachine.ts). Approving here only ever records `tutorApproval`, at
- * any point before the deputy warden has acted, no matter what the main
- * `status` is doing. Rejecting is the one exception that still closes the
- * whole request immediately, since a tutor explicitly saying "no" is still
- * meaningful even though waiting for a "yes" isn't.
+ * Only leave needs a tutor. Approving records `tutorApproval` at any point
+ * before the deputy warden has acted, without moving the main `status`; the
+ * deputy warden waits for it. Rejecting closes the whole request.
  */
 export async function approveAsTutor(
   outpassId: string,
@@ -257,6 +288,10 @@ export async function approveAsTutor(
     const isAdmin = user.roles.includes("admin");
     if (!isAdmin && !(await isTutorResponsibleFor(user.uid, className, year))) {
       throw new Error("You are not the assigned tutor for this student.");
+    }
+
+    if (!outpass.isLeave) {
+      throw new Error("Only leave needs a tutor's approval.");
     }
 
     if (outpass.tutorApproval) {
@@ -295,6 +330,15 @@ export async function approveAsTutor(
       });
 
     if (decision === "approved") {
+      // The parent was reached first, so the deputy warden was waiting for this.
+      if (outpass.status === "PARENT_VERIFIED" && student.hostelId) {
+        const place = { hostelId: student.hostelId, year, floor: outpass.studentSnapshot.floor };
+        await notifyUsers(await getWardenUidsFor(place, "deputy_warden"), {
+          title: "Leave awaiting your approval",
+          body: `${outpass.studentSnapshot.name}'s tutor has approved their leave.`,
+          data: { url: `/staff/pass/${outpassId}` },
+        });
+      }
       await notifyUser(outpass.studentId, {
         title: "Tutor approved",
         body: "Your tutor approved your outpass.",
@@ -338,7 +382,7 @@ export async function approveAsDeputyWarden(
       user.roles.includes("admin") ||
       (await isWardenResponsibleFor(user.uid, place, "deputy_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel, year or floor.");
+      throw new Error(NOT_ASSIGNED);
     }
 
     if (!user.signatureUrl) {
@@ -346,6 +390,14 @@ export async function approveAsDeputyWarden(
     }
 
     assertTransition(outpass.status, "DEPUTY_WARDEN_APPROVED");
+
+    // A class nobody is assigned to would otherwise be stuck for good.
+    if (needsTutor(outpass)) {
+      const className = student.className ?? outpass.studentSnapshot.className;
+      if ((await getTutorUidsForClass(className, year)).length > 0) {
+        throw new Error("This is a leave request. The class tutor has to approve it first.");
+      }
+    }
 
     const now = new Date().toISOString();
     const approvalRecord: ApprovalRecord = {
@@ -409,7 +461,7 @@ export async function approveAsChiefWarden(
       user.roles.includes("admin") ||
       (await isWardenResponsibleFor(user.uid, place, "chief_warden"));
     if (!responsible) {
-      throw new Error("You are not assigned to this student's hostel, year or floor.");
+      throw new Error(NOT_ASSIGNED);
     }
 
     if (!user.signatureUrl) {

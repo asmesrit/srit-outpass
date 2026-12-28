@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { approveAsChiefWarden, approveAsDeputyWarden } from "@/lib/outpass/wardenActions";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import type { UserRole } from "@/lib/types";
 
 export function ApproveAction({
@@ -14,6 +15,7 @@ export function ApproveAction({
   role: UserRole;
   disabled: boolean;
 }) {
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -28,6 +30,7 @@ export function ApproveAction({
 
       if (result.ok) {
         setDone(true);
+        reload();
       } else {
         setError(result.error);
       }

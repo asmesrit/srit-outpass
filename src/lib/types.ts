@@ -85,6 +85,22 @@ export interface WardenAssignment {
   floors?: string[];
 }
 
+/**
+ * A warden's time away. Between the two times their work goes to the
+ * substitute, and only to them. See applyLeaves in src/lib/warden/coverage.ts.
+ */
+export interface WardenLeave {
+  id: string;
+  wardenUid: string;
+  wardenName: string;
+  substituteUid: string;
+  substituteName: string;
+  startsAt: string; // ISO timestamp
+  endsAt: string; // ISO timestamp
+  createdAt: string; // ISO timestamp
+  createdBy: string; // uid of the warden, or of an admin who set it for them
+}
+
 export interface Department {
   id: string;
   name: string;
@@ -183,6 +199,9 @@ export interface Outpass {
   studentId: string;
   studentSnapshot: StudentSnapshot;
   reason: string;
+  // The student is taking leave, so their class tutor has to approve too.
+  // Missing means an ordinary outpass. See src/lib/outpass/leave.ts.
+  isLeave?: boolean;
   leavingDateTime: string; // ISO timestamp
   enteringDateTimeExpected: string; // ISO timestamp
   enteringDateTimeActual: string | null;

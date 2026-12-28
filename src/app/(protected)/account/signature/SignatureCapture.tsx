@@ -3,8 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SignaturePad } from "@/components/SignaturePad";
-import { ROLE_HOME_ROUTES } from "@/lib/firebase/auth-helpers";
-import { pickPrimaryRole } from "@/lib/roles";
+import { ROLE_HOME_ROUTES, pickPrimaryRole } from "@/lib/roles";
 import { saveSignature } from "@/lib/outpass/saveSignature";
 import type { UserRole } from "@/lib/types";
 

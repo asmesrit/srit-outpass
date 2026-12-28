@@ -21,6 +21,13 @@ const nextConfig: NextConfig = {
   // still resolves via plain Node `require()` at runtime rather than being
   // pre-bundled, which is the more robust combination either way.
   serverExternalPackages: ["firebase-admin"],
+  // Read from disk by the route that builds the backup setup file.
+  outputFileTracingIncludes: { "/api/backup/setup": ["./backup-program/**"] },
+  experimental: {
+    // A page opened again within this many seconds is shown as it was, without
+    // reading the database. AutoRefresh then reloads it if something changed.
+    staleTimes: { dynamic: 120 },
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -79,7 +86,7 @@ const withPWA = withPWAInit({
         // always hits the network, never the cache. The same goes for the
         // change marker (a cached answer would hide new changes) and for
         // signatures (which must not outlive the session on a shared phone).
-        urlPattern: /\/api\/(pdf\/|signature\/|changes).*/,
+        urlPattern: /\/api\/(pdf\/|signature\/|changes|backup).*/,
         handler: "NetworkOnly",
       },
     ],

@@ -11,26 +11,14 @@ import {
   type CodeState,
 } from "@/lib/accessCodes";
 import { adminDb } from "@/lib/firebase/admin";
-import type { UserProfile, WardenAssignment } from "@/lib/types";
+import { runBusyTransaction } from "@/lib/firebase/retry";
+import type { UserProfile } from "@/lib/types";
 
 export const accessCodeRef = (code: string) => adminDb.collection("accessCodes").doc(code);
 
 export async function getCodeLimits(): Promise<AccessCodeLimits> {
   const snap = await adminDb.collection("config").doc("accessCodes").get();
   return { ...DEFAULT_CODE_LIMITS, ...snap.data() };
-}
-
-/** The blocks a deputy warden may create codes for: the ones assigned to them. */
-export async function getDeputyBlockIds(uid: string): Promise<string[]> {
-  const snap = await adminDb.collection("wardenAssignments").where("wardenUid", "==", uid).get();
-  return [
-    ...new Set(
-      snap.docs
-        .map((doc) => doc.data() as WardenAssignment)
-        .filter((a) => a.level === "deputy_warden")
-        .map((a) => a.hostelId)
-    ),
-  ];
 }
 
 export interface ListedCode extends AccessCode {
@@ -73,27 +61,13 @@ export async function listAccessCodes(user: UserProfile): Promise<ListedCode[]> 
 // A whole room may sign up within seconds, and every one of them changes the
 // same code. Transactions that collide like that are slow and can fail, so they
 // take turns on this server, and try again if another server got in the way.
-const MAX_TRIES = 6;
-const FIRESTORE_ABORTED = 10;
 let lastTurn: Promise<unknown> = Promise.resolve();
 
 /** Runs a transaction that changes a code's students. */
 export function changeCodeInTurn<T>(change: (tx: Transaction) => Promise<T>): Promise<T> {
-  const turn = lastTurn.then(() => runWithRetries(change));
+  const turn = lastTurn.then(() => runBusyTransaction(change));
   lastTurn = turn.catch(() => {});
   return turn;
-}
-
-async function runWithRetries<T>(change: (tx: Transaction) => Promise<T>): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await adminDb.runTransaction(change);
-    } catch (err) {
-      const collided = (err as { code?: unknown }).code === FIRESTORE_ABORTED;
-      if (!collided || attempt === MAX_TRIES) throw err;
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 250 * attempt));
-    }
-  }
 }
 
 export const CODE_PROBLEMS = {

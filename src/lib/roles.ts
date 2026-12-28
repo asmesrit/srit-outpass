@@ -19,6 +19,19 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: "Admin",
 };
 
+/** The first page after signing in. Staff start at the scanner. Kept here, not in
+ * a "use client" file, because the server needs it too. For someone with several
+ * roles, pick one with `pickPrimaryRole()`. */
+export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
+  student: "/student",
+  tutor: "/staff/scan",
+  deputy_warden: "/staff/scan",
+  chief_warden: "/staff/scan",
+  security: "/security/scan",
+  print_shop: "/staff/scan",
+  admin: "/staff/scan",
+};
+
 // Highest-authority role first. Used only to pick a single landing page for
 // a multi-role user — it has no bearing on authorization, which always
 // checks the full `roles` array via `hasAnyRole`.

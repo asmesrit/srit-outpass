@@ -83,16 +83,17 @@ Tick each box if it works. If something goes wrong, see "Reporting a problem" be
 
 ### Test A: one pass from start to finish
 
-- [ ] **Student 2:** press **New Request**, give a reason, a leaving time later today and a return time tomorrow, then submit.
+- [ ] **Student 2:** press **New Request**, choose **Outpass**, give a reason, a leaving time a few minutes from now and a return time tomorrow, then submit.
 - [ ] **Deputy Warden 1:** open **Allot Slots**. The request is **not** there, because floor 2 isn't theirs.
-- [ ] **Deputy Warden 2:** the request **is** there. Pick a time and press **Allot Slot**.
-- [ ] **Deputy Warden 2:** on the dashboard, open the verification call and record that the parent approved. No real call is made.
+- [ ] **Deputy Warden 2:** the request **is** there. It is grouped under its leaving day. Pick a call time and press **Allot to all 1**.
+- [ ] **Deputy Warden 2:** open the request from the dashboard and record that the parent approved. No real call is made.
 - [ ] **Deputy Warden 2:** open the request and press **Sign & Approve**.
 - [ ] **Chief Warden:** open the request and press **Sign & Approve**.
 - [ ] **Student 2:** the pass is issued with a QR code, and the PDF opens.
-- [ ] **Security:** open **Manual Entry** and record the student going out, then coming back in.
+- [ ] **Security:** open **Manual Entry** and try to record the student going out before the leaving time. The app refuses.
+- [ ] **Security:** after the leaving time, record the student going out, then coming back in.
 
-The tutor can also approve the request any time before the deputy warden does.
+The tutor is not asked for an ordinary outpass. Send another request as **Leave** and it also appears in the tutor's **Leave Requests**.
 
 ### Test B: hostel setup (Admin, Hostels page)
 
@@ -155,6 +156,35 @@ Do Test E first, and keep both windows open.
 - [ ] In an Incognito window, press **Sign in with Google** and use that address. The app refuses it, because it isn't confirmed yet.
 - [ ] **Student 1:** press **Confirm with Google** and choose the same address. It says **Confirmed**.
 - [ ] In the Incognito window, try again. Student 1's dashboard opens.
+
+### Test J: times that have passed
+
+- [ ] **Student 1:** try a request with yesterday's date. The app refuses it.
+- [ ] **Deputy Warden 1:** try to allot a call time that has already passed. The app refuses it.
+
+### Test K: one call time for many students
+
+- [ ] Send requests from `TEST201`, `TEST202` and `TEST203` for tomorrow, and from `TEST204` for the day after.
+- [ ] **Deputy Warden 2:** open **Allot Slots**. Tomorrow's group comes first.
+- [ ] Untick one student, pick a time and press the button. Only the ticked students get it.
+
+### Test L: a substitute warden
+
+- [ ] **Deputy Warden 1:** open **Substitute**, choose Deputy Warden 2, set the times from now until a few minutes later, and save.
+- [ ] **Deputy Warden 2:** Deputy Warden 1's students now appear in the lists. **Deputy Warden 1** no longer sees them.
+- [ ] After the end time, the students are back with Deputy Warden 1.
+
+### Test M: scanning a QR code
+
+- [ ] Log in as a warden, tutor or admin. **Scan QR** opens first. Scan a student's pass, or type the register number.
+- [ ] The page shows all the details, and only the buttons that person may use.
+
+### Test N: the backup page (Admin)
+
+- [ ] Open **Settings**, then **Open Backup**. Press **Create Key**. A key is shown once.
+- [ ] Press **Check** under **Remove Old Passes**. The app refuses, because there is no backup yet.
+
+Setting up the server PC itself is in [SERVER_PC_BACKUP_SETUP.md](SERVER_PC_BACKUP_SETUP.md). Do that with the real website, not this test version.
 
 ## 6. If something goes wrong
 

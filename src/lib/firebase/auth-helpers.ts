@@ -71,20 +71,6 @@ export async function signInWithIdentifier(
   await signInWithEmailAndPassword(auth, result.email, password);
 }
 
-/** Role -> post-login landing page, shared by `establishSession()` and the
- * signature page's "Continue" button so the mapping stays in one place. For
- * a multi-role user, pick which entry to use with `pickPrimaryRole()` from
- * `@/lib/roles`. */
-export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
-  student: "/student",
-  tutor: "/tutor/queue",
-  deputy_warden: "/warden/dashboard",
-  chief_warden: "/warden/dashboard",
-  security: "/security/scan",
-  print_shop: "/print-shop/queue",
-  admin: "/admin/users",
-};
-
 const INACTIVE_ACCOUNT_MESSAGE = "Your account is inactive. Please contact the admin.";
 
 /** Thrown when an admin has switched this account to Inactive, so the login

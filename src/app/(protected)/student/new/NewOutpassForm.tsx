@@ -5,12 +5,20 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { FutureTimeInput } from "@/components/FutureTimeInput";
+import { fromInputValue, isPastTime } from "@/lib/formatDate";
 import { createOutpass } from "@/lib/outpass/studentActions";
 
 const formSchema = z
   .object({
+    type: z.enum(["outpass", "leave"], { error: "Choose outpass or leave" }),
     reason: z.string().trim().min(1, "Please provide a reason for leaving"),
-    leavingDateTime: z.string().min(1, "Leaving date/time is required"),
+    leavingDateTime: z
+      .string()
+      .min(1, "Leaving date/time is required")
+      .refine((v) => !isPastTime(fromInputValue(v) ?? ""), {
+        message: "This time has already gone. Choose a time from now onwards.",
+      }),
     enteringDateTimeExpected: z
       .string()
       .min(1, "Expected return date/time is required"),
@@ -29,6 +37,11 @@ const formSchema = z
 
 type FormValues = z.infer<typeof formSchema>;
 
+const REQUEST_TYPES = [
+  { value: "outpass", label: "Outpass", hint: "No class is missed. Your wardens approve it." },
+  { value: "leave", label: "Leave", hint: "You will miss class. Your tutor must approve it too." },
+] as const;
+
 export function NewOutpassForm() {
   const router = useRouter();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -40,6 +53,7 @@ export function NewOutpassForm() {
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      type: undefined,
       reason: "",
       leavingDateTime: "",
       enteringDateTimeExpected: "",
@@ -48,15 +62,11 @@ export function NewOutpassForm() {
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
-    // datetime-local inputs produce a local time string with no timezone
-    // offset (e.g. "2026-12-14T18:30"); convert to a real ISO instant
-    // before sending it to the server action.
     const result = await createOutpass({
       reason: values.reason,
-      leavingDateTime: new Date(values.leavingDateTime).toISOString(),
-      enteringDateTimeExpected: new Date(
-        values.enteringDateTimeExpected
-      ).toISOString(),
+      isLeave: values.type === "leave",
+      leavingDateTime: fromInputValue(values.leavingDateTime) ?? "",
+      enteringDateTimeExpected: fromInputValue(values.enteringDateTimeExpected) ?? "",
     });
     if (result.ok) {
       router.push(`/student/pass/${result.id}`);
@@ -66,7 +76,31 @@ export function NewOutpassForm() {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+      <fieldset>
+        <legend className="text-sm font-medium text-text-primary">What do you need?</legend>
+        <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {REQUEST_TYPES.map((type) => (
+            <label
+              key={type.value}
+              className="flex cursor-pointer items-start gap-3 rounded-md border border-surface-border bg-surface px-3 py-3 has-checked:border-primary has-checked:bg-primary/5"
+            >
+              <input
+                type="radio"
+                value={type.value}
+                className="mt-1 accent-primary"
+                {...register("type")}
+              />
+              <span>
+                <span className="block text-sm font-semibold text-text-primary">{type.label}</span>
+                <span className="block text-xs text-text-secondary">{type.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {errors.type && <p className="mt-1 text-xs text-danger">{errors.type.message}</p>}
+      </fieldset>
+
       <div>
         <label
           htmlFor="reason"
@@ -94,9 +128,8 @@ export function NewOutpassForm() {
           >
             Leaving date &amp; time
           </label>
-          <input
+          <FutureTimeInput
             id="leavingDateTime"
-            type="datetime-local"
             className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             {...register("leavingDateTime")}
           />
@@ -105,6 +138,9 @@ export function NewOutpassForm() {
               {errors.leavingDateTime.message}
             </p>
           )}
+          <p className="mt-1 text-xs text-text-secondary">
+            The gate won&apos;t let you out before this time.
+          </p>
         </div>
 
         <div>
@@ -114,9 +150,8 @@ export function NewOutpassForm() {
           >
             Expected return date &amp; time
           </label>
-          <input
+          <FutureTimeInput
             id="enteringDateTimeExpected"
-            type="datetime-local"
             className="mt-1 w-full rounded-md border border-surface-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
             {...register("enteringDateTimeExpected")}
           />

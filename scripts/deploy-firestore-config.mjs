@@ -55,6 +55,28 @@ async function main() {
     }
   }
 
+  // Single-field indexes, such as the one for clearing old notifications.
+  for (const field of indexesFile.fieldOverrides ?? []) {
+    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/default/collectionGroups/${field.collectionGroup}/fields/${field.fieldPath}?updateMask.fieldPaths=indexConfig`;
+    const res = await fetch(url, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({
+        indexConfig: {
+          indexes: field.indexes.map(({ queryScope, order }) => ({
+            queryScope,
+            fields: [{ fieldPath: field.fieldPath, order }],
+          })),
+        },
+      }),
+    });
+    console.log(
+      res.ok
+        ? `  Set index on ${field.collectionGroup}.${field.fieldPath}`
+        : `  Failed (${res.status}) for ${field.collectionGroup}.${field.fieldPath}: ${await res.text()}`
+    );
+  }
+
   // ---------------------------------------------------------------------
   // Security rules
   // ---------------------------------------------------------------------

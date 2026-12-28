@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { cancelOutpass } from "@/lib/outpass/studentActions";
 
 export function CancelButton({
@@ -11,7 +11,7 @@ export function CancelButton({
   outpassId: string;
   requireReason: boolean;
 }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -26,7 +26,7 @@ export function CancelButton({
     setIsPending(true);
     const result = await cancelOutpass(outpassId, reason.trim() || undefined);
     if (result.ok) {
-      router.refresh();
+      reload();
     } else {
       setError(result.error);
     }

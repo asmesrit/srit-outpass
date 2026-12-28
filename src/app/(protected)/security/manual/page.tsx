@@ -6,6 +6,7 @@ import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
 import { getRecentGatePasses } from "@/lib/outpass/livePasses";
 import { getTodaysOutpasses } from "@/lib/security/todayRoster";
+import { PassSearch } from "../../staff/PassSearch";
 import { GateScanForm } from "./GateScanForm";
 
 export default async function SecurityManualGatePage() {
@@ -18,7 +19,7 @@ export default async function SecurityManualGatePage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
-      <AutoRefresh />
+      <AutoRefresh view="gate" />
       <h1 className="text-2xl font-semibold text-text-primary">Manual Entry</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Type the pass code printed on the student&apos;s copy, then tap Record Exit or
@@ -32,6 +33,11 @@ export default async function SecurityManualGatePage() {
       <div className="mt-6">
         <GateScanForm />
       </div>
+
+      <section className="mt-8">
+        <h2 className="mb-2 text-sm font-semibold text-text-primary">Look up a pass</h2>
+        <PassSearch />
+      </section>
 
       <section className="mt-10">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">

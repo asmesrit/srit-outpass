@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { RefreshButton } from "@/components/RefreshButton";
 import { requireRole } from "@/lib/auth/session";
 import { getManagedBlockIds, listWaitingStudents, managesBlock } from "@/lib/auth/studentApproval";
@@ -25,6 +26,8 @@ export default async function StudentsPage({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
+      {/* Whoever can approve a new student is notified about them. */}
+      <AutoRefresh view="notifications" />
       <StudentTabs current="/staff/students" isAdmin={blockIds === null} />
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-text-primary">Waiting for Approval</h1>
@@ -38,7 +41,7 @@ export default async function StudentsPage({
       {students.length === 0 ? (
         <p className="mt-6 rounded-lg border border-surface-border bg-surface-card p-4 text-sm text-text-secondary shadow-sm">
           {blockIds?.length === 0
-            ? "You haven't been assigned to a block yet. Ask the admin to assign you."
+            ? "You have no block to look after right now. If you aren't on leave, ask the admin to assign you."
             : "No students are waiting."}
         </p>
       ) : (

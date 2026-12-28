@@ -43,6 +43,12 @@ export async function notifyUser(uid: string, payload: NotificationPayload): Pro
   await notifyUsers([uid], payload);
 }
 
+/** Changes whenever this user gets a new notification. */
+export async function getLatestNotificationId(uid: string): Promise<string> {
+  const snap = await notificationsOf(uid).orderBy("createdAt", "desc").limit(1).select().get();
+  return snap.docs[0]?.id ?? "";
+}
+
 /** For the header bell. Returns 0 on failure so a count can never take the whole app down. */
 export async function getUnreadCount(uid: string): Promise<number> {
   try {

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useReloadAfterChange } from "@/lib/ownChanges";
 import { requestPrint } from "@/lib/outpass/studentActions";
 
 export function RequestPrintButton({ outpassId }: { outpassId: string }) {
-  const router = useRouter();
+  const reload = useReloadAfterChange();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -14,7 +14,7 @@ export function RequestPrintButton({ outpassId }: { outpassId: string }) {
     startTransition(async () => {
       const result = await requestPrint(outpassId);
       if (result.ok) {
-        router.refresh();
+        reload();
       } else {
         setError(result.error);
       }

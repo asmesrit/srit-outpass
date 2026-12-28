@@ -1,6 +1,7 @@
 import { RefreshButton } from "@/components/RefreshButton";
 import { formatCode } from "@/lib/accessCodes";
-import { getCodeLimits, getDeputyBlockIds, listAccessCodes } from "@/lib/auth/accessCodeStore";
+import { getCodeLimits, listAccessCodes } from "@/lib/auth/accessCodeStore";
+import { getDeputyBlocks } from "@/lib/warden/routing";
 import { requireRole } from "@/lib/auth/session";
 import { listHostels } from "@/lib/hostels";
 import { StudentTabs } from "../StudentTabs";
@@ -14,7 +15,7 @@ export default async function AccessCodesPage() {
   const [limits, allBlocks, ownBlockIds, codes] = await Promise.all([
     getCodeLimits(),
     listHostels(),
-    isAdmin ? null : getDeputyBlockIds(user.uid),
+    isAdmin ? null : getDeputyBlocks(user.uid),
     listAccessCodes(user),
   ]);
   const blocks = ownBlockIds ? allBlocks.filter((h) => ownBlockIds.includes(h.id)) : allBlocks;
