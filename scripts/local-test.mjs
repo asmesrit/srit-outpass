@@ -81,6 +81,41 @@ async function addPerson(uid, email, roles, name, extra = {}) {
     });
 }
 
+const addStudent = (registerNumber, name, place) =>
+  addPerson(
+    `student-${registerNumber}`,
+    `${registerNumber.toLowerCase()}@outpass.test`,
+    ["student"],
+    name,
+    { registerNumber, parentPhone: "9000000099", ...place }
+  );
+
+// Ten students for each deputy warden, five on each of two floors. Their
+// classes are ones the test tutor looks after.
+const STUDENT_GROUPS = [
+  { first: 101, hostelId: "boys-a", floors: ["Ground", "1"], className: "CSE A", year: "2" },
+  { first: 201, hostelId: "boys-a", floors: ["2", "3"], className: "CSE A", year: "2" },
+  { first: 301, hostelId: "girls-a", floors: ["Ground", "1"], className: "ECE A", year: "1" },
+];
+
+async function addStudentGroups() {
+  for (const { first, hostelId, floors, className, year } of STUDENT_GROUPS) {
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) => {
+        const floor = floors[i < 5 ? 0 : 1];
+        const room = String((i % 5) + 1).padStart(2, "0");
+        return addStudent(`TEST${first + i}`, `Test Student ${first + i}`, {
+          className,
+          year,
+          hostelId,
+          floor,
+          roomNo: floor === "Ground" ? `G-${room}` : `${floor}${room}`,
+        });
+      })
+    );
+  }
+}
+
 async function addSampleData() {
   const add = (collection, id, data) => db.collection(collection).doc(id).set(data);
 
@@ -100,15 +135,6 @@ async function addSampleData() {
     }),
   ]);
 
-  const student = (registerNumber, name, place) =>
-    addPerson(
-      `student-${registerNumber}`,
-      `${registerNumber.toLowerCase()}@outpass.test`,
-      ["student"],
-      name,
-      { registerNumber, parentPhone: "9000000099", ...place }
-    );
-
   await addPerson("admin", "admin@outpass.test", ["admin"], "Test Admin");
   await addPerson("chief", "chiefwarden@outpass.test", ["chief_warden"], "Test Chief Warden");
   await addPerson("deputy1", "deputy1@outpass.test", ["deputy_warden"], "Test Deputy One");
@@ -117,21 +143,21 @@ async function addSampleData() {
   await addPerson("tutor", "tutor@outpass.test", ["tutor"], "Test Tutor");
   await addPerson("security", "security@outpass.test", ["security"], "Test Security");
   await addPerson("printshop", "printshop@outpass.test", ["print_shop"], "Test Print Shop");
-  await student("TEST001", "Test Student One", {
+  await addStudent("TEST001", "Test Student One", {
     className: "CSE A",
     year: "2",
     hostelId: "boys-a",
     floor: "Ground",
     roomNo: "G-12",
   });
-  await student("TEST002", "Test Student Two", {
+  await addStudent("TEST002", "Test Student Two", {
     className: "CSE A",
     year: "2",
     hostelId: "boys-a",
     floor: "2",
     roomNo: "204",
   });
-  await student("TEST003", "Test Student Three", {
+  await addStudent("TEST003", "Test Student Three", {
     className: "ECE A",
     year: "1",
     hostelId: "girls-a",
@@ -139,6 +165,7 @@ async function addSampleData() {
     roomNo: "108",
     signatureUrl: null,
   });
+  await addStudentGroups();
 
   const warden = (id, wardenUid, hostelId, level, floors) =>
     add("wardenAssignments", id, {
@@ -173,6 +200,9 @@ console.log(`
   Security                security@outpass.test
   Print Shop              printshop@outpass.test
   Students                TEST001, TEST002, TEST003
+    of Deputy Warden 1    TEST101 to TEST110
+    of Deputy Warden 2    TEST201 to TEST210
+    of Deputy Warden 3    TEST301 to TEST310
 
   Open http://localhost:${PORT} when it says "Ready".
   Press Ctrl+C here to stop. The next start begins fresh.

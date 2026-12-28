@@ -69,6 +69,8 @@ npm run local
 | Student 2 | `TEST002` | Boys Block A, floor 2, CSE A |
 | Student 3 | `TEST003` | Girls Block A, floor 1, ECE A. Has no signature yet, so you can test drawing one |
 
+Each deputy warden also has 10 more students: `TEST101` to `TEST110`, `TEST201` to `TEST210` and `TEST301` to `TEST310`. See [HOW_TO_RUN.md](HOW_TO_RUN.md#students-for-each-deputy-warden).
+
 The app calls an associate warden a **Deputy Warden**.
 
 These accounts exist only on your computer. They do not work on the real website.

@@ -62,9 +62,60 @@ The password for every account is `Outpass-Local-26`.
 | Tutor | `tutor@outpass.test` |
 | Security | `security@outpass.test` |
 | Print Shop | `printshop@outpass.test` |
-| Students | `TEST001`, `TEST002`, `TEST003` |
+| Students | `TEST001`, `TEST002`, `TEST003`, and the 30 listed below |
 
 These accounts work only on your computer. For what to test, step by step, see [LOCAL_TESTING.md](LOCAL_TESTING.md).
+
+### Students for each deputy warden
+
+Each deputy warden has 10 more students. Type the register number as the login. **The password is `Outpass-Local-26` for all of them.** They already have a signature, so they can request an outpass straight away.
+
+**Deputy Warden 1** (`deputy1@outpass.test`): Boys Block A, CSE A, year 2
+
+| Student login | Password | Name | Floor | Room |
+|---|---|---|---|---|
+| `TEST101` | `Outpass-Local-26` | Test Student 101 | Ground | G-01 |
+| `TEST102` | `Outpass-Local-26` | Test Student 102 | Ground | G-02 |
+| `TEST103` | `Outpass-Local-26` | Test Student 103 | Ground | G-03 |
+| `TEST104` | `Outpass-Local-26` | Test Student 104 | Ground | G-04 |
+| `TEST105` | `Outpass-Local-26` | Test Student 105 | Ground | G-05 |
+| `TEST106` | `Outpass-Local-26` | Test Student 106 | 1 | 101 |
+| `TEST107` | `Outpass-Local-26` | Test Student 107 | 1 | 102 |
+| `TEST108` | `Outpass-Local-26` | Test Student 108 | 1 | 103 |
+| `TEST109` | `Outpass-Local-26` | Test Student 109 | 1 | 104 |
+| `TEST110` | `Outpass-Local-26` | Test Student 110 | 1 | 105 |
+
+**Deputy Warden 2** (`deputy2@outpass.test`): Boys Block A, CSE A, year 2
+
+| Student login | Password | Name | Floor | Room |
+|---|---|---|---|---|
+| `TEST201` | `Outpass-Local-26` | Test Student 201 | 2 | 201 |
+| `TEST202` | `Outpass-Local-26` | Test Student 202 | 2 | 202 |
+| `TEST203` | `Outpass-Local-26` | Test Student 203 | 2 | 203 |
+| `TEST204` | `Outpass-Local-26` | Test Student 204 | 2 | 204 |
+| `TEST205` | `Outpass-Local-26` | Test Student 205 | 2 | 205 |
+| `TEST206` | `Outpass-Local-26` | Test Student 206 | 3 | 301 |
+| `TEST207` | `Outpass-Local-26` | Test Student 207 | 3 | 302 |
+| `TEST208` | `Outpass-Local-26` | Test Student 208 | 3 | 303 |
+| `TEST209` | `Outpass-Local-26` | Test Student 209 | 3 | 304 |
+| `TEST210` | `Outpass-Local-26` | Test Student 210 | 3 | 305 |
+
+**Deputy Warden 3** (`deputy3@outpass.test`): Girls Block A, ECE A, year 1
+
+| Student login | Password | Name | Floor | Room |
+|---|---|---|---|---|
+| `TEST301` | `Outpass-Local-26` | Test Student 301 | Ground | G-01 |
+| `TEST302` | `Outpass-Local-26` | Test Student 302 | Ground | G-02 |
+| `TEST303` | `Outpass-Local-26` | Test Student 303 | Ground | G-03 |
+| `TEST304` | `Outpass-Local-26` | Test Student 304 | Ground | G-04 |
+| `TEST305` | `Outpass-Local-26` | Test Student 305 | Ground | G-05 |
+| `TEST306` | `Outpass-Local-26` | Test Student 306 | 1 | 101 |
+| `TEST307` | `Outpass-Local-26` | Test Student 307 | 1 | 102 |
+| `TEST308` | `Outpass-Local-26` | Test Student 308 | 1 | 103 |
+| `TEST309` | `Outpass-Local-26` | Test Student 309 | 1 | 104 |
+| `TEST310` | `Outpass-Local-26` | Test Student 310 | 1 | 105 |
+
+The tutor (`tutor@outpass.test`) and the chief warden (`chiefwarden@outpass.test`) look after all 30.
 
 ## 5. If it doesn't start
 
