@@ -36,13 +36,21 @@ async function main() {
   const indexesFile = JSON.parse(readFileSync(new URL("../firestore.indexes.json", import.meta.url)));
   console.log(`Deploying ${indexesFile.indexes.length} index(es)...`);
 
+  // The live database is Firestore ENTERPRISE edition. It never indexes a field
+  // by itself, and a query without an index still works but reads (and bills)
+  // the whole collection. So every frequent query needs an entry in
+  // firestore.indexes.json, even for a single field.
   let failed = false;
   for (const index of indexesFile.indexes) {
     const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/default/collectionGroups/${index.collectionGroup}/indexes`;
     const res = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify({ queryScope: index.queryScope, fields: index.fields }),
+      body: JSON.stringify({
+        queryScope: index.queryScope,
+        fields: index.fields,
+        ...(index.density ? { density: index.density } : {}),
+      }),
     });
     if (res.ok) {
       console.log(`  Created index on ${index.collectionGroup}: ${JSON.stringify(index.fields)}`);
@@ -55,29 +63,6 @@ async function main() {
         console.error(`  Failed (${res.status}) for ${index.collectionGroup}: ${body}`);
       }
     }
-  }
-
-  // Single-field indexes, such as the one for clearing old notifications.
-  for (const field of indexesFile.fieldOverrides ?? []) {
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/default/collectionGroups/${field.collectionGroup}/fields/${field.fieldPath}?updateMask.fieldPaths=indexConfig`;
-    const res = await fetch(url, {
-      method: "PATCH",
-      headers,
-      body: JSON.stringify({
-        indexConfig: {
-          indexes: field.indexes.map(({ queryScope, order }) => ({
-            queryScope,
-            fields: [{ fieldPath: field.fieldPath, order }],
-          })),
-        },
-      }),
-    });
-    if (!res.ok) failed = true;
-    console.log(
-      res.ok
-        ? `  Set index on ${field.collectionGroup}.${field.fieldPath}`
-        : `  Failed (${res.status}) for ${field.collectionGroup}.${field.fieldPath}: ${await res.text()}`
-    );
   }
 
   // ---------------------------------------------------------------------
