@@ -14,7 +14,7 @@ This is done **once**. Afterwards the server PC saves all Outpass data every nig
 ## Set it up
 
 1. On the server PC, open the Outpass website and log in as **admin**.
-2. Open **Settings**, then press **Open Backup**.
+2. Open **Settings**, then press **Daily Backup**.
 3. Press **Create Key**, then **Copy Key**. The key is shown only once.
 4. Click **download the setup file**.
 5. Open the Downloads folder and double-click **Outpass-Backup-Setup.cmd**.

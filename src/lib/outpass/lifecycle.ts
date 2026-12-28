@@ -2,6 +2,7 @@ import "server-only";
 
 import { adminDb } from "@/lib/firebase/admin";
 import { formatDateTime } from "@/lib/formatDate";
+import { remindAdmins } from "@/lib/appCheck/reminders";
 import { warnIfBackupMissed } from "@/lib/backup/state";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { LATE_RETURN_GRACE_MINUTES, isUnresolvedLateReturn } from "@/lib/outpass/lateness";
@@ -51,6 +52,7 @@ export async function syncPassLifecycle(): Promise<void> {
   if (now - lastSyncAt < SYNC_INTERVAL_MS) return;
   lastSyncAt = now;
   await warnIfBackupMissed();
+  await remindAdmins();
 
   try {
     const stateRef = adminDb.collection("config").doc("passSync");

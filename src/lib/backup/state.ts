@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { adminDb } from "@/lib/firebase/admin";
-import { notifyUsers } from "@/lib/notifications";
+import { notifyAdmins } from "@/lib/notifications";
 
 // The nightly backup, saved as an Excel and a JSON file. A small program on the college's server PC
 // (backup-program/) reads the data through /api/backup with a key the admin
@@ -89,20 +89,11 @@ export async function warnIfBackupMissed(): Promise<void> {
     });
     if (!mine) return;
 
-    const admins = await adminDb
-      .collection("users")
-      .where("roles", "array-contains", "admin")
-      .where("active", "==", true)
-      .select()
-      .get();
-    await notifyUsers(
-      admins.docs.map((doc) => doc.id),
-      {
-        title: "Daily backup missed",
-        body: "No backup was saved last night. Check that the backup PC is on and connected.",
-        data: { url: "/admin/backup" },
-      }
-    );
+    await notifyAdmins({
+      title: "Daily backup missed",
+      body: "No backup was saved last night. Check that the backup PC is on and connected.",
+      data: { url: "/admin/backup" },
+    });
   } catch (err) {
     console.error("warnIfBackupMissed failed", err);
   }

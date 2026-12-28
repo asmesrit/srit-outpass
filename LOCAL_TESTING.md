@@ -241,8 +241,24 @@ Do Test E first, and keep both windows open.
 
 ### Test N: the backup page (Admin)
 
-- [ ] Open **Settings**, then **Open Backup**. Press **Create Key**. A key is shown once.
+- [ ] Open **Settings**, then **Daily Backup**. Press **Create Key**. A key is shown once.
 - [ ] Press **Check** under **Remove Old Passes**. The app refuses, because there is no backup yet.
+
+### Test N2: App Check (Admin)
+
+- [ ] Open **Settings**, then **App Check**. It lists that no backup is working and that there is only one admin.
+- [ ] Open **Hostels** and remove a deputy warden from a floor. App Check now lists that floor. Put the warden back.
+
+### Test N3: a new academic year (Admin)
+
+**This moves every test student up a year.** Do it last, or start the app again afterwards for fresh data.
+
+- [ ] Open **Settings**, then **New Academic Year**. Press **Check First**. It asks for a backup first.
+- [ ] Open a second black window in the `web` folder and run `npm.cmd run local:backup`. This makes the test app believe that a backup was saved. Press **Check Again**.
+- [ ] Every first year is listed under **Keep some students in their present year**, because the test accounts are new. Press **Remove** next to one of them, so that this student moves up.
+- [ ] Type the year it shows and press **Start**. When it says **Finished**, the student you removed is in year 2.
+- [ ] Press **Check** under **Clear last year's passes**. Only finished passes are counted.
+- [ ] Press **Undo**. The student is back in year 1.
 
 Setting up the server PC itself is in [SERVER_PC_BACKUP_SETUP.md](SERVER_PC_BACKUP_SETUP.md). Do that with the real website, not this test version.
 

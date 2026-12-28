@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { moveOldSignatures, type StorageSummary } from "@/lib/admin/storage";
+import { moveOldSignatures } from "@/lib/admin/storage";
+import type { StorageSummary } from "@/lib/storageEstimate";
 
 const MB = 1024 * 1024;
 

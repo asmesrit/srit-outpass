@@ -58,7 +58,7 @@ const adminDb = {
   collection: (n) => query(n), collectionGroup: (n) => query(n, [], null, Infinity, { group: true }),
   getAll: async (...refs) => Promise.all(refs.filter((r) => r.get).map((r) => r.get())),
   batch: () => { const ops = []; return { set: (r, d) => ops.push(() => r.set(d)), create: (r, d) => ops.push(() => r.create(d)), update: (r, d) => ops.push(() => r.update(d)), delete: (r) => ops.push(() => r.delete()), commit: async () => { for (const o of ops) await o(); } }; },
-  runTransaction: async (fn) => fn({ get: (r) => r.get(), getAll: (...rs) => Promise.all(rs.map((r) => r.get())), update: (r, d) => apply(store[r.path], d), set: (r, d) => { store[r.path] = clone(d); }, delete: (r) => { delete store[r.path]; } }),
+  runTransaction: async (fn) => fn({ get: (r) => r.get(), getAll: (...rs) => Promise.all(rs.map((r) => r.get())), update: (r, d) => apply(store[r.path], d), set: (r, d, m) => { store[r.path] = m?.merge ? { ...(store[r.path] ?? {}), ...clone(d) } : clone(d); }, delete: (r) => { delete store[r.path]; } }),
 };
 let session = null, jar = {}, verified = true; const authState = {}, claims = {}, deleted = [];
 const adminAuth = {
@@ -122,7 +122,62 @@ const mods = () => { live(); return { S: load("lib/outpass/studentActions.ts"), 
 const no = async (p, re) => { const r = await p; assert.equal(r.ok, false, "should be refused"); assert.match(r.error, re); }, yes = async (p) => { const r = await p; assert.equal(r.ok, true, r.error); return r; };
 const send = async (M, x, f) => { as("stu"); return (await yes(M.S.createOutpass(leaveReq(x, f)))).id; };
 const decide = (M, who, id, step, x = {}) => { as(who); return M.L.decideLeave({ outpassId: id, step, decision: "approved", parentCalled: step === "tutor", ...x }); };
+// A college of students, with a backup saved now.
+const college = (n = 0) => {
+  academics(); const st = (id, year, x = {}) => { store["users/" + id] = { uid: id, roles: ["student"], name: id, registerNumber: id.toUpperCase(), className: "CSE-B", year, hostelId: "h1", floor: "1", active: true, createdAt: iso(-24 * 200), ...x }; };
+  delete store["users/stu"]; st("y1", "1"); st("y2", "2"); st("y3", "3"); st("y4", "4"); st("held", "2"); st("off2", "2", { active: false }); st("old4", "4", { active: false }); st("new1", "1", { createdAt: iso(-24) });
+  for (let i = 0; i < n; i++) st("m" + String(i).padStart(4, "0"), String((i % 4) + 1));
+  const im = (e, year, days) => { store["studentImports/" + e] = { email: e, year, name: e, registerNumber: e, importedAt: iso(-24 * days), importedBy: "adm", personalEmail: "" }; }; im("i2@x", "2", 100); im("i4@x", "4", 100); im("i1@x", "1", 100); im("fresh@x", "1", 2);
+  store["tutorAssignments/9"] = { tutorUid: "tu2", className: "CSE-B", year: "4" };
+  backedUp();
+};
+const backedUp = (x = {}) => { store["backup/state"] = { keyCreatedAt: iso(-99), lastSuccessAt: iso(0), coveredTo: iso(0), passes: 9999, ...x }; };
+const Y = () => { live(); for (const p of ["lib/year/actions.ts", "lib/year/state.ts", "lib/backup/oldPasses.ts"]) delete require.cache[path.join(SRC, p)]; return load("lib/year/actions.ts"); };
+const yearsNow = () => Object.entries(store).filter(([k, v]) => /^users\/\w+$/.test(k) && v.roles.includes("student")).map(([k, v]) => k.slice(6) + v.year + (v.active ? "" : "-")).sort().join(" ");
+const finish = async (A) => { for (let i = 0; i < 99; i++) if ((await yes(A.continueYearChange())).done) return i + 1; assert.fail("never done"); };
 const newTests = {
+  "Y1 new year: everyone moves once, tutors too; held, new and old students stay": async () => {
+    college(); const A = Y(); as("adm"); pass("wait", "PENDING_SLOT", 5, { studentId: "y1", studentSnapshot: { year: "1", name: "y1" } }); pass("out4", "OUT", 5, { studentId: "y4", studentSnapshot: { year: "4", name: "y4", registerNumber: "Y4" } }); pass("fin", "CLOSED_COMPLETED", -50, { studentId: "y1", studentSnapshot: { year: "1" } });
+    const { preview: p } = await yes(A.previewNewYear()); assert.deepEqual(p.counts, { 1: 2, 2: 3, 3: 1, 4: 1 }); assert.deepEqual([p.imported, p.newcomers.map((s) => s.uid).join(), p.outside.map((s) => s.uid).join(), p.waiting, p.finalYearTutors, p.hasBackup], [3, "new1", "y4", 1, 1, true]);
+    await yes(A.startNewYear(["held", "new1"])); assert.equal(await finish(A), 1);
+    assert.equal(yearsNow(), "held2 new11 off23- old44- y12 y23 y34 y44-");
+    assert.equal(store["outpasses/wait"].studentSnapshot.year, "2"); assert.equal(store["outpasses/fin"].studentSnapshot.year, "1"); assert.equal(status("out4"), "OUT");
+    assert.deepEqual(Object.keys(store).filter((k) => k.startsWith("studentImports/")).map((k) => k.slice(15) + store[k].year), ["i2@x3", "i1@x2", "fresh@x1"]);
+    assert.deepEqual([0, 1, 2, 9].map((i) => store["tutorAssignments/" + i]?.year), ["2", "3", "3", undefined]);
+    const before = JSON.stringify(yearsNow()); assert.equal((await yes(A.continueYearChange())).done, true); assert.equal(JSON.stringify(yearsNow()), before); await no(A.startNewYear([]), /already been started/);
+  },
+  "Y2 undo puts everything back, except what was changed by hand since": async () => {
+    college(); const A = Y(); as("adm"); const pick = () => JSON.stringify(Object.entries(store).filter(([k]) => /^(users\/[a-z0-9]+$|tutorAssignments|studentImports)/.test(k)).sort()); const before = pick();
+    await no(A.undoNewYear(), /nothing to undo/); await yes(A.startNewYear(["held"])); await no(A.undoNewYear(), /finished change/); await finish(A); assert.notEqual(pick(), before);
+    await yes(A.undoNewYear()); await no(A.startNewYear([]), /under way/); await finish(A); assert.equal(pick(), before); await no(A.undoNewYear(), /finished change/);
+    await yes(A.startNewYear([])); await finish(A); store["users/y1"].year = "4"; store["users/late"] = { ...store["users/y2"], uid: "late", year: "2" }; await yes(A.undoNewYear()); await finish(A); assert.equal(store["users/y1"].year, "4"); assert.equal(store["users/late"].year, "2"); assert.equal(store["users/y4"].active, true);
+    await yes(A.startNewYear([])); await finish(A); store["config/academicYear"].run.startedAt = iso(-24 * 31); await no(A.undoNewYear(), /within 30 days/);
+  },
+  "Y3 800 students in small steps, stopped partway, with an admin's edits in between": async () => {
+    college(800); let A = Y(); as("adm"); await yes(A.startNewYear(["held", "new1"])); await yes(A.continueYearChange()); await yes(A.continueYearChange()); await no(A.startNewYear([]), /under way/);
+    store["users/m0799"].year = "2"; A = Y(); as("adm"); assert.ok((await finish(A)) >= 6); const n = {}; for (let i = 0; i < 800; i++) { const u = store["users/m" + String(i).padStart(4, "0")], k = u.year + (u.active ? "" : "-"); n[k] = (n[k] ?? 0) + 1; } assert.deepEqual(n, { "2": 201, "3": 200, "4": 200, "4-": 199 });
+  },
+  "Y4 only the admin, and only with a recent backup": async () => {
+    college(); const A = Y(); for (const who of ["cw", "dep", "y1", "tu", null]) { as(who); for (const f of ["previewNewYear", "startNewYear", "undoNewYear", "continueYearChange", "findStudentsToHold", "setYearMonth", "countLastYearsPasses", "removeLastYearsPasses"]) await assert.rejects(async () => A[f]("x"), Redirect, who + f); }
+    as("adm"); backedUp({ lastSuccessAt: iso(-49) }); assert.equal((await yes(A.previewNewYear())).preview.hasBackup, false); await no(A.startNewYear([]), /backup/); delete store["backup/state"]; await no(A.startNewYear([]), /backup/); assert.equal(yearsNow().includes("y11"), true); await no(A.setYearMonth(13), /Choose/); await yes(A.setYearMonth(7)); backedUp(); await yes(A.startNewYear([])); assert.equal(store["config/academicYear"].month, 7);
+    await no(A.findStudentsToHold("y"), /at least 3/); 
+  },
+  "Y5 clear-out: only finished passes from before the year, only if backed up": async () => {
+    college(); const A = Y(); as("adm"); await no(A.countLastYearsPasses(), /Start the new/); for (const [id, st, h] of [["a", "CLOSED_COMPLETED", -100], ["b", "CANCELLED", -100], ["c", "PENDING_SLOT", -100], ["d", "OUT", -100], ["late", "RETURNED", -100]]) { pass(id, st, h); store["outpasses/" + id].updatedAt = iso(h); }
+    await yes(A.startNewYear([])); await finish(A); store["config/academicYear"].run.startedAt = iso(-10); pass("e", "CLOSED_COMPLETED", -5); store["outpasses/e"].updatedAt = iso(-5);
+    backedUp({ passes: 3 }); await no(A.countLastYearsPasses(), /incomplete/); await no(A.removeLastYearsPasses(), /incomplete/); backedUp({ lastSuccessAt: iso(-60) }); await no(A.removeLastYearsPasses(), /last 2 days/); backedUp(); assert.equal((await yes(A.countLastYearsPasses())).count, 2); assert.deepEqual(await yes(A.removeLastYearsPasses()), { ok: true, removed: 2, done: true });
+    assert.deepEqual(Object.keys(store).filter((k) => k.startsWith("outpasses/")).map((k) => k.slice(10)).sort(), ["c", "d", "e", "late"]); assert.ok(store["users/y1"]);
+  },
+  "Y6 when a change is due, and what the year is called": async () => {
+    const D = load("lib/year/academicYear.ts"), due = (now, last = null, m = 6) => D.isYearChangeDue(m, last, now + "T12:00:00Z"); assert.equal(due("2026-12-28"), false); assert.equal(due("2027-05-31"), false); assert.equal(due("2027-06-01"), true); assert.equal(due("2027-09-30"), true); assert.equal(due("2027-10-01"), false);
+    assert.equal(due("2027-06-20", "2027-06-10T00:00:00Z"), false); assert.equal(due("2027-06-20", "2027-04-10T00:00:00Z"), false); assert.equal(due("2028-06-01", "2027-06-10T00:00:00Z"), true); assert.equal(D.isYearChangeDue(6, null, "2027-05-31T18:30:00Z"), true); assert.equal(D.yearLabel("2027-06-01T00:00:00Z"), "2027-28"); assert.equal(D.yearLabel("2099-06-01T00:00:00Z"), "2099-00"); assert.equal(D.nextYear("4"), null);
+  },
+  "Y7 App Check and the weekly reminder": async () => {
+    const P = async () => { for (const p of ["lib/appCheck/problems.ts", "lib/academics.ts"]) delete require.cache[path.join(SRC, p)]; return load("lib/appCheck/problems.ts").findProblems(); }; const at = (l, t) => l.find((p) => p.title.includes(t))?.places;
+    college(); let l = await P(); assert.ok(l.some((p) => /only one admin/.test(p.title))); assert.deepEqual(at(l, "no warden"), ["Boys Hostel A: no associate warden, years 2, 3, 4"]); assert.deepEqual(at(l, "leave"), ["CSE-B: no tutor, year 3"]); person("ad2", "admin"); store["tutorAssignments/5"] = { tutorUid: "tu", className: "CSE-B", year: "3" }; store["wardenAssignments/2"].year = "all"; assert.deepEqual((await P()).map((p) => p.title), []);
+    store["users/dep"].active = false; store["users/hod1"].active = false; store["users/y2"].hostelId = "gone"; l = await P(); assert.deepEqual(at(l, "no warden"), ["Boys Hostel A, Floor 1: no deputy warden, years 1, 2, 3, 4", "Students without a hostel block, year 2"]); assert.deepEqual(at(l, "leave"), ["First years: no HOD"]); store["users/ad2"].active = false; delete store["backup/state"]; assert.ok((await P()).some((p) => /backup/.test(p.title)));
+    const R = async () => { delete require.cache[path.join(SRC, "lib/appCheck/reminders.ts")]; await load("lib/appCheck/reminders.ts").remindAdmins(); return notes("adm").filter((n) => /App Check/.test(n.title)).length; }; assert.equal(await R(), 1); assert.equal(await R(), 1); store["config/reminders"].dailyAt -= 25 * HOUR; assert.equal(await R(), 1); store["config/reminders"].dailyAt -= 25 * HOUR; store["config/reminders"].weeklyAt -= 169 * HOUR; assert.equal(await R(), 2); assert.equal(notes("ad2").length, 0);
+  },
   "W1 search: only one's own students; not staff, not those waiting; leave moves them to the substitute": async () => {
     academics(); const M = mods(), F = fresh("lib/studentSearch.ts"); const st = (id, n, name, c, y, h, f, x = {}) => { store["users/" + id] = { uid: id, roles: ["student"], name, registerNumber: n, email: id + "@x", className: c, year: y, hostelId: h, floor: f, active: true, phone: "1", parentPhone: "2", ...x }; };
     for (const k of Object.keys(store)) if (/^(hostels|wardenAssignments|wardenLeaves)\//.test(k)) delete store[k];

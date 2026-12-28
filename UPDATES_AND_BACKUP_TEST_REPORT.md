@@ -202,3 +202,28 @@ An AC or HOD sees only a student's leave requests, not ordinary outpasses. While
 **Not tested yet:** the live website, real Google sign-in and the server PC.
 
 **Later on 28 December:** after the HOD approved, the student saw only the leave form, and the print buttons were at the bottom of a long page. Now **Print Outpass** and **Print Leave Form** appear together once the pass is issued, on the dashboard and near the top of the request. Checked again: 139 of 139 browser checks on the affected pages, and 48 of 48 app rules.
+
+## 9. Going live and the new academic year, 28 December
+
+**Put live:** everything in sections 7 and 8, as version `25144f0`. Both addresses, <https://outpass.asmesrit.com> and <https://srit-outpass-one.vercel.app>, showed the login and sign-up pages, and pages that need a login still asked for one.
+
+**Built afterwards**
+
+| Part | What it does |
+|---|---|
+| New Academic Year | Shows a preview, then moves years 1 to 3 up with their tutors and turns off year 4 logins. Needs a backup from the last 2 days. Chosen students can be kept back, and it can be undone for 30 days |
+| Clear last year's passes | Removes finished passes from before the new year, but only those already in the backup |
+| App Check | Lists what could stop the app: no backup, one admin, a floor without a warden, a class without a tutor, a nearly full database |
+| Reminders to the admins | Every day from June until the new year is started, and once a week while App Check lists something |
+| [ADMIN_GUIDE.md](ADMIN_GUIDE.md) | What the admin does each month and each year, without a developer |
+
+**Test results**
+
+| Test | Result |
+|---|---|
+| App rules, including 800 students, a stop partway and a double press | 55 of 55 passed |
+| New Academic Year in Chrome, with 150 extra students | 36 of 36 passed |
+| Chrome: all 16 earlier groups of checks, every role | 533 of 533 passed |
+| Database rules | 20 of 20 passed |
+
+**Not tested yet:** pages behind the login on the live site, real Google sign-in and the server PC.

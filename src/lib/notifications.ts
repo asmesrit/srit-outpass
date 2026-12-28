@@ -44,6 +44,20 @@ export async function notifyUser(uid: string, payload: NotificationPayload): Pro
   await notifyUsers([uid], payload);
 }
 
+/** Tells every admin who can sign in. */
+export async function notifyAdmins(payload: NotificationPayload): Promise<void> {
+  const admins = await adminDb
+    .collection("users")
+    .where("roles", "array-contains", "admin")
+    .where("active", "==", true)
+    .select()
+    .get();
+  await notifyUsers(
+    admins.docs.map((doc) => doc.id),
+    payload
+  );
+}
+
 /** Changes whenever this user gets a new notification. */
 export async function getLatestNotificationId(uid: string): Promise<string> {
   const snap = await notificationsOf(uid).orderBy("createdAt", "desc").limit(1).select().get();

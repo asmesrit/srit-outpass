@@ -14,6 +14,24 @@ const DEFAULT_SETTINGS: AppSettings = {
   whatsappVerificationEnabled: false,
 };
 
+const UPKEEP = [
+  {
+    href: "/admin/check",
+    title: "App Check",
+    text: "Shows anything that needs to be put right, such as a floor without a warden.",
+  },
+  {
+    href: "/admin/backup",
+    title: "Daily Backup",
+    text: "The Excel and JSON files saved on the server PC every night, and removing old passes.",
+  },
+  {
+    href: "/admin/year",
+    title: "New Academic Year",
+    text: "Once a year: move students up, turn off final year logins and clear last year's passes.",
+  },
+];
+
 export default async function AdminSettingsPage() {
   await requireRole(["admin"]);
 
@@ -50,16 +68,17 @@ export default async function AdminSettingsPage() {
       </section>
 
       <section className="mt-10">
-        <h2 className="text-lg font-semibold text-text-primary">Daily Backup</h2>
-        <p className="mt-1 text-sm text-text-secondary">
-          The Excel file saved on the server PC every night, and removing old passes.
-        </p>
-        <Link
-          href="/admin/backup"
-          className="mt-3 inline-block rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
-        >
-          Open Backup
-        </Link>
+        <h2 className="text-lg font-semibold text-text-primary">Looking After the App</h2>
+        <ul className="mt-3 divide-y divide-surface-border rounded-lg border border-surface-border bg-surface-card shadow-sm">
+          {UPKEEP.map(({ href, title, text }) => (
+            <li key={href} className="px-5 py-4">
+              <Link href={href} className="font-semibold text-primary hover:underline">
+                {title}
+              </Link>
+              <p className="mt-0.5 text-sm text-text-secondary">{text}</p>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <StorageSection
