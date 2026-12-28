@@ -5,11 +5,14 @@ import {
   getPendingExtensionsForWarden,
   listWardenLeaves,
 } from "@/lib/warden/routing";
+import { PhoneChanges } from "@/components/PhoneChanges";
+import { listPhoneChanges } from "@/lib/auth/parentPhoneRequests";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { formatDateTime } from "@/lib/formatDate";
 import { needsTutor, requestTypeLabel } from "@/lib/outpass/leave";
 import type { OutpassStatus, WardenLeave } from "@/lib/types";
-import { SlotGroups } from "../slots/SlotGroups";
+import { SlotGroups, toTickListStudent } from "../slots/SlotGroups";
+import { ApproveAll } from "./ApproveAll";
 import { ExtensionDecisionActions } from "./ExtensionDecisionActions";
 
 interface StatusGroup {
@@ -86,6 +89,8 @@ export default async function WardenDashboardPage() {
 
   const leaves = await listWardenLeaves();
 
+  const phoneChanges = user.roles.includes("chief_warden") ? await listPhoneChanges(user.uid) : [];
+
   const pendingExtensions = user.roles.includes("deputy_warden")
     ? await getPendingExtensionsForWarden(user.uid)
     : [];
@@ -129,7 +134,11 @@ export default async function WardenDashboardPage() {
               </div>
             )}
 
-            {group.key !== "PENDING_SLOT" && outpasses.length > 0 && (
+            {group.key === "DEPUTY_WARDEN_APPROVED" && (
+              <ApproveAll students={outpasses.map(toTickListStudent)} />
+            )}
+
+            {(group.key === "SLOT_ALLOTTED" || group.key === "PARENT_VERIFIED") && outpasses.length > 0 && (
               <ul className="mt-4 divide-y divide-surface-border">
                 {outpasses.map((outpass) => (
                   <li key={outpass.id} className="flex items-center justify-between py-2">
@@ -160,6 +169,8 @@ export default async function WardenDashboardPage() {
             )}
           </section>
         ))}
+
+        {user.roles.includes("chief_warden") && <PhoneChanges changes={phoneChanges} />}
 
         {user.roles.includes("deputy_warden") && (
           <section className="rounded-lg border border-surface-border bg-surface-card p-5 shadow-sm">

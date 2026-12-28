@@ -1,19 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
+import { StudentTickList, type TickListStudent } from "@/components/StudentTickList";
 import { FutureTimeInput } from "@/components/FutureTimeInput";
 import { fromInputValue } from "@/lib/formatDate";
 import { countOf } from "@/lib/names";
 import { useReloadAfterChange } from "@/lib/ownChanges";
 import { allotSlots } from "@/lib/outpass/wardenActions";
-
-interface Student {
-  id: string;
-  name: string;
-  details: string;
-  request: string;
-}
 
 /** One leaving day: a single call time for everyone ticked, which is all of them at first. */
 export function SlotGroup({
@@ -22,7 +15,7 @@ export function SlotGroup({
   startOpen,
 }: {
   day: string;
-  students: Student[];
+  students: TickListStudent[];
   startOpen: boolean;
 }) {
   const reload = useReloadAfterChange();
@@ -102,34 +95,7 @@ export function SlotGroup({
         <summary className="cursor-pointer text-sm font-medium text-primary">
           Students (untick anyone who needs a different time)
         </summary>
-        <ul className="mt-2 divide-y divide-surface-border">
-          {students.map((student) => (
-            <li key={student.id} className="flex items-start gap-3 py-2.5">
-              <input
-                type="checkbox"
-                aria-label={student.name}
-                checked={!leftOut.includes(student.id)}
-                onChange={(e) =>
-                  setLeftOut((ids) =>
-                    e.target.checked ? ids.filter((id) => id !== student.id) : [...ids, student.id]
-                  )
-                }
-                className="mt-1 h-4 w-4 accent-primary"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-text-primary">{student.name}</p>
-                <p className="text-xs text-text-secondary">{student.details}</p>
-                <p className="text-xs text-text-primary">{student.request}</p>
-              </div>
-              <Link
-                href={`/staff/pass/${student.id}`}
-                className="shrink-0 text-sm font-semibold text-primary hover:underline"
-              >
-                Open
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <StudentTickList students={students} leftOut={leftOut} onChange={setLeftOut} />
       </details>
     </section>
   );

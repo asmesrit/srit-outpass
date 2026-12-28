@@ -21,6 +21,13 @@ export interface StudentApproval {
   reason?: string;
 }
 
+/** A student's request to change the parent's number; see src/lib/auth/parentPhone.ts. */
+export interface ParentPhoneRequest {
+  newPhone: string;
+  requestedAt: string; // ISO timestamp
+  status: "waiting" | "rejected";
+}
+
 export interface UserProfile {
   uid: string;
   // A single person can hold more than one role (e.g. a faculty member who
@@ -55,6 +62,7 @@ export interface UserProfile {
   roomNo?: string;
   floor?: string;
   parentPhone?: string;
+  parentPhoneRequest?: ParentPhoneRequest;
   // Missing means approved, which covers everyone who joined before approvals.
   approval?: StudentApproval;
   approvedBy?: string; // uid

@@ -127,7 +127,13 @@ export async function correctStudent(
         student.personalEmail
       );
 
-      tx.update(ref, asProfileUpdate(details));
+      tx.update(ref, {
+        ...asProfileUpdate(details),
+        // Settled by hand, so an open request for another number is over.
+        ...(details.parentPhone !== student.parentPhone
+          ? { parentPhoneRequest: FieldValue.delete() }
+          : {}),
+      });
       reserveEmail();
       const { name, registerNumber, className, year, roomNo, floor, parentPhone } = details;
       const copy = {

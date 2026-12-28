@@ -8,6 +8,7 @@ import { needsTutor } from "@/lib/outpass/leave";
 import { assertTransition, canTransition } from "@/lib/outpass/stateMachine";
 import { signatureForSigning } from "@/lib/signatures";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
+import type { WardenLevel } from "@/lib/warden/coverage";
 import { getTutorUidsForClass, isTutorResponsibleFor } from "@/lib/tutor/routing";
 import type {
   AcademicYear,
@@ -70,7 +71,7 @@ async function getStudentProfile(studentId: string): Promise<UserProfile> {
 }
 
 // Enough for a whole hostel leaving on one day. Each transaction may change 500.
-const MAX_SLOTS_AT_ONCE = 300;
+const MAX_AT_ONCE = 300;
 
 export type AllotSlotsResult =
   | { ok: true; allotted: number; skipped: number }
@@ -89,8 +90,8 @@ export async function allotSlots(
   try {
     const ids = [...new Set(outpassIds)];
     if (ids.length === 0) throw new Error("Choose at least one student.");
-    if (ids.length > MAX_SLOTS_AT_ONCE) {
-      throw new Error(`Choose ${MAX_SLOTS_AT_ONCE} students or fewer at a time.`);
+    if (ids.length > MAX_AT_ONCE) {
+      throw new Error(`Choose ${MAX_AT_ONCE} students or fewer at a time.`);
     }
     if (Number.isNaN(Date.parse(slotDateTime))) throw new Error("Please choose a date and time.");
     if (isPastTime(slotDateTime)) {
@@ -143,17 +144,21 @@ export async function allotSlots(
 
 const NOT_ASSIGNED = "You are not assigned to this student's hostel, year or floor right now.";
 
-/** Whether this warden looks after the student, at either level. */
-async function coversStudent(uid: string, outpass: Outpass): Promise<boolean> {
+/** Whether this warden looks after the student, at any of the given levels. */
+async function coversStudent(
+  uid: string,
+  outpass: Outpass,
+  levels: WardenLevel[] = ["deputy_warden", "chief_warden"]
+): Promise<boolean> {
   const s = outpass.studentSnapshot;
   // Only passes made before the hostel was stored on them need the profile.
   const hostelId = s.hostelId ?? (await getStudentProfile(outpass.studentId)).hostelId;
   if (!hostelId) return false;
   const place = { hostelId, year: s.year, floor: s.floor };
-  return (
-    (await isWardenResponsibleFor(uid, place, "deputy_warden")) ||
-    (await isWardenResponsibleFor(uid, place, "chief_warden"))
-  );
+  for (const level of levels) {
+    if (await isWardenResponsibleFor(uid, place, level)) return true;
+  }
+  return false;
 }
 
 /**
@@ -495,5 +500,67 @@ export async function approveAsChiefWarden(
     return { ok: true };
   } catch (err) {
     return toActionResult(err);
+  }
+}
+
+export type ApproveManyResult =
+  | { ok: true; approved: number; skipped: number }
+  | { ok: false; error: string };
+
+/**
+ * The chief warden's final sign-off on many requests at once. The page sends
+ * the requests it was showing, so one that arrives meanwhile is never approved
+ * unseen. Requests that someone else has dealt with are skipped.
+ */
+export async function approveManyAsChiefWarden(outpassIds: string[]): Promise<ApproveManyResult> {
+  const user = await requireRole(["chief_warden", "admin"]);
+  try {
+    const ids = [...new Set(outpassIds)];
+    if (ids.length === 0) throw new Error("Choose at least one student.");
+    if (ids.length > MAX_AT_ONCE) {
+      throw new Error(`Choose ${MAX_AT_ONCE} students or fewer at a time.`);
+    }
+    const signatureUrl = await signatureForSigning(user);
+    const isAdmin = user.roles.includes("admin");
+
+    const { studentIds, problem } = await adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...ids.map((id) => adminDb.collection("outpasses").doc(id)));
+      let problem = "";
+      const ready: Outpass[] = [];
+      for (const snap of snaps) {
+        const outpass = { ...snap.data(), id: snap.id } as Outpass;
+        if (!snap.exists || !canTransition(outpass.status, "CHIEF_WARDEN_APPROVED")) {
+          problem ||= "These requests aren't waiting for approval any more. Refresh the page.";
+        } else if (!isAdmin && !(await coversStudent(user.uid, outpass, ["chief_warden"]))) {
+          problem ||= NOT_ASSIGNED;
+        } else {
+          ready.push(outpass);
+        }
+      }
+      assertTransition("CHIEF_WARDEN_APPROVED", "PASS_ISSUED");
+      const now = new Date().toISOString();
+      const approval: ApprovalRecord = { by: user.uid, at: now, decision: "approved", signatureUrl };
+      for (const outpass of ready) {
+        tx.update(adminDb.collection("outpasses").doc(outpass.id), {
+          status: "PASS_ISSUED",
+          chiefWardenApproval: approval,
+          updatedAt: now,
+        });
+      }
+      return { studentIds: ready.map((o) => o.studentId), problem };
+    });
+    if (studentIds.length === 0) throw new Error(problem);
+
+    await notifyUsers([...new Set(studentIds)], {
+      title: "Outpass approved!",
+      body: "Your outpass is approved! Download your pass.",
+      data: { url: "/student" },
+    });
+    return { ok: true, approved: studentIds.length, skipped: ids.length - studentIds.length };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Something went wrong. Please try again.",
+    };
   }
 }

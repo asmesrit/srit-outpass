@@ -1,7 +1,17 @@
+import type { TickListStudent } from "@/components/StudentTickList";
 import { dayKey, formatDateTime, formatDay } from "@/lib/formatDate";
 import { requestTypeLabel } from "@/lib/outpass/leave";
 import type { Outpass } from "@/lib/types";
 import { SlotGroup } from "./SlotGroup";
+
+export function toTickListStudent({ id, studentSnapshot: s, ...outpass }: Outpass): TickListStudent {
+  return {
+    id,
+    name: s.name,
+    details: `${s.registerNumber} · ${s.className} · ${s.hostelName} · Room ${s.roomNo}`,
+    request: `${requestTypeLabel(outpass)}, leaving ${formatDateTime(outpass.leavingDateTime)}: ${outpass.reason}`,
+  };
+}
 
 /**
  * Requests waiting for a call time, grouped by the day the student leaves. The
@@ -23,12 +33,7 @@ export function SlotGroups({ outpasses, open }: { outpasses: Outpass[]; open: bo
           key={day}
           day={formatDay(passes[0]!.leavingDateTime)}
           startOpen={open}
-          students={passes.map(({ id, studentSnapshot: s, ...outpass }) => ({
-            id,
-            name: s.name,
-            details: `${s.registerNumber} · ${s.className} · ${s.hostelName} · Room ${s.roomNo}`,
-            request: `${requestTypeLabel(outpass)}, leaving ${formatDateTime(outpass.leavingDateTime)}: ${outpass.reason}`,
-          }))}
+          students={passes.map(toTickListStudent)}
         />
       ))}
     </div>

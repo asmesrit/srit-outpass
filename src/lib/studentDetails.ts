@@ -18,7 +18,7 @@ const requiredText = (message: string, max = 60) =>
     .max(max, "That is too long")
     .transform((text) => text.replace(/\s+/g, " "));
 
-const phone = (message: string) =>
+export const phoneSchema = (message: string) =>
   z
     .string({ error: message })
     .transform(normalizePhone)
@@ -44,8 +44,8 @@ export const studentDetailsSchema = z
       .transform((text) => text.replace(/\s+/g, "").toUpperCase())
       .refine((text) => /^[A-Z0-9/-]{1,30}$/.test(text), "Enter a valid register number"),
     name: requiredText("Enter the full name", 100),
-    phone: phone("Enter a valid phone number"),
-    parentPhone: phone("Enter a valid parent phone number"),
+    phone: phoneSchema("Enter a valid phone number"),
+    parentPhone: phoneSchema("Enter a valid parent phone number"),
     year: z.enum(["1", "2", "3", "4"], { error: "Select the year" }),
     className: requiredText("Select the class"),
     // The document id of a block. Wardens are matched on it.

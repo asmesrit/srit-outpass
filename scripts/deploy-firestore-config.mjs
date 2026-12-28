@@ -36,6 +36,7 @@ async function main() {
   const indexesFile = JSON.parse(readFileSync(new URL("../firestore.indexes.json", import.meta.url)));
   console.log(`Deploying ${indexesFile.indexes.length} index(es)...`);
 
+  let failed = false;
   for (const index of indexesFile.indexes) {
     const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/default/collectionGroups/${index.collectionGroup}/indexes`;
     const res = await fetch(url, {
@@ -50,6 +51,7 @@ async function main() {
       if (res.status === 409 || body.includes("already exists")) {
         console.log(`  Already exists: ${index.collectionGroup} ${JSON.stringify(index.fields)}`);
       } else {
+        failed = true;
         console.error(`  Failed (${res.status}) for ${index.collectionGroup}: ${body}`);
       }
     }
@@ -70,6 +72,7 @@ async function main() {
         },
       }),
     });
+    if (!res.ok) failed = true;
     console.log(
       res.ok
         ? `  Set index on ${field.collectionGroup}.${field.fieldPath}`
@@ -100,27 +103,38 @@ async function main() {
   const ruleset = await createRulesetRes.json();
   console.log(`  Created ruleset: ${ruleset.name}`);
 
-  // The Firebase Rules API's release PATCH (partial update via updateMask)
-  // rejects `rulesetName` as an unknown field for reasons that aren't
-  // documented — delete-then-recreate is the reliable path instead.
-  const releaseName = `projects/${projectId}/releases/cloud.firestore`;
-  await fetch(`https://firebaserules.googleapis.com/v1/${releaseName}`, {
-    method: "DELETE",
-    headers,
-  }).catch(() => {});
-
-  const postRes = await fetch(`https://firebaserules.googleapis.com/v1/projects/${projectId}/releases`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ name: releaseName, rulesetName: ruleset.name }),
-  });
-  if (postRes.ok) {
-    console.log(`  Released ${ruleset.name} to cloud.firestore.`);
-  } else {
-    console.error(`  Failed to release rules (${postRes.status}): ${await postRes.text()}`);
-    process.exit(1);
+  // This project's database is NAMED "default", which is not the same as
+  // Firestore's usual "(default)". A named database follows the rules released
+  // as "cloud.firestore/<name>"; "cloud.firestore" alone has no effect on it.
+  // Both are kept the same so that nobody reads an out-of-date copy.
+  for (const release of ["cloud.firestore/default", "cloud.firestore"]) {
+    const name = `projects/${projectId}/releases/${release}`;
+    const url = `https://firebaserules.googleapis.com/v1/${name}`;
+    const body = { name, rulesetName: ruleset.name };
+    let res = await fetch(url, { method: "PATCH", headers, body: JSON.stringify({ release: body }) });
+    if (res.status === 404) {
+      res = await fetch(`https://firebaserules.googleapis.com/v1/projects/${projectId}/releases`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+    }
+    if (!res.ok) {
+      console.error(`  Failed to release rules to ${release} (${res.status}): ${await res.text()}`);
+      process.exit(1);
+    }
+    const live = await (await fetch(url, { headers })).json();
+    if (live.rulesetName !== ruleset.name) {
+      console.error(`  ${release} still uses ${live.rulesetName}.`);
+      process.exit(1);
+    }
+    console.log(`  Released and confirmed: ${release}`);
   }
 
+  if (failed) {
+    console.error("\nThe rules are live, but an index failed. See above.");
+    process.exit(1);
+  }
   console.log("\nDone.");
 }
 

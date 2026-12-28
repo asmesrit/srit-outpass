@@ -71,7 +71,7 @@ service cloud.firestore {
       allow update: if isOwner(uid)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['name', 'phone', 'signatureUrl', 'fcmTokens',
-                       'roomNo', 'parentPhone']);
+                       'roomNo']);
 
       allow delete: if false;
     }

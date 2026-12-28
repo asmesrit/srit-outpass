@@ -4,6 +4,7 @@ import { personalEmailRef } from "@/lib/auth/studentRecords";
 import { adminDb } from "@/lib/firebase/admin";
 import { InstallAppSection } from "@/components/InstallAppSection";
 import { formatRoles } from "@/lib/roles";
+import { ParentPhoneForm } from "./ParentPhoneForm";
 import { ProfileForm } from "./ProfileForm";
 import { UsernameForm } from "./UsernameForm";
 import { PersonalEmailForm } from "./PersonalEmailForm";
@@ -88,6 +89,17 @@ export default async function ProfilePage() {
           )}
         </div>
       </section>
+
+      {isStudent && !user.approval && (
+        <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">
+            Parent&apos;s Phone
+          </h2>
+          <div className="mt-3">
+            <ParentPhoneForm current={user.parentPhone} request={user.parentPhoneRequest} />
+          </div>
+        </section>
+      )}
 
       <section className="mt-6 rounded-lg border border-surface-border bg-surface-card p-6 shadow-sm">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-secondary">

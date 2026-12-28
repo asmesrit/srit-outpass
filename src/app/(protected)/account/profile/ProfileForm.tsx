@@ -9,7 +9,6 @@ export function ProfileForm({ user }: { user: UserProfile }) {
   const router = useRouter();
   const [name, setName] = useState(user.name);
   const [phone, setPhone] = useState(user.phone);
-  const [parentPhone, setParentPhone] = useState(user.parentPhone ?? "");
   const [roomNo, setRoomNo] = useState(user.roomNo ?? "");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -21,7 +20,7 @@ export function ProfileForm({ user }: { user: UserProfile }) {
     setSaving(true);
     setMessage(null);
     try {
-      const result = await updateOwnProfile({ name, phone, parentPhone, roomNo });
+      const result = await updateOwnProfile({ name, phone, roomNo });
       if (result.ok) {
         setMessage({ type: "success", text: "Profile updated." });
         router.refresh();
@@ -63,13 +62,6 @@ export function ProfileForm({ user }: { user: UserProfile }) {
             </p>
           </div>
           <Field label="Room Number" id="roomNo" value={roomNo} onChange={setRoomNo} />
-          <Field
-            label="Parent / Guardian Mobile Number"
-            id="parentPhone"
-            value={parentPhone}
-            onChange={setParentPhone}
-            hint="This is the number your warden calls to verify an outpass."
-          />
         </>
       )}
 
@@ -90,14 +82,12 @@ function Field({
   value,
   onChange,
   required,
-  hint,
 }: {
   label: string;
   id: string;
   value: string;
   onChange: (v: string) => void;
   required?: boolean;
-  hint?: string;
 }) {
   return (
     <div>
@@ -112,7 +102,6 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         className="w-full rounded-md border border-surface-border px-3 py-2 text-sm text-text-primary outline-none focus:border-primary"
       />
-      {hint && <p className="mt-1 text-xs text-text-secondary">{hint}</p>}
     </div>
   );
 }

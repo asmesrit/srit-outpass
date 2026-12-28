@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { PhoneChanges } from "@/components/PhoneChanges";
 import { RefreshButton } from "@/components/RefreshButton";
 import { requireRole } from "@/lib/auth/session";
+import { listPhoneChanges } from "@/lib/auth/parentPhoneRequests";
 import { getManagedBlockIds, listWaitingStudents, managesBlock } from "@/lib/auth/studentApproval";
 import { adminDb } from "@/lib/firebase/admin";
 import { getStudentLists } from "@/lib/studentLists";
@@ -18,10 +20,12 @@ export default async function StudentsPage({
   const search = (await searchParams).q?.trim() ?? "";
 
   const blockIds = await getManagedBlockIds(user);
-  const [{ students, more }, found, lists] = await Promise.all([
+  const [{ students, more }, found, lists, phoneChanges] = await Promise.all([
     listWaitingStudents(blockIds),
     search ? findStudent(search, blockIds) : null,
     getStudentLists(),
+    // Usually the chief warden's to decide, but a student may have none.
+    blockIds === null ? listPhoneChanges(null) : [],
   ]);
 
   return (
@@ -59,6 +63,12 @@ export default async function StudentsPage({
         <p className="mt-4 text-sm text-text-secondary">
           More students are waiting. They appear here as you finish these.
         </p>
+      )}
+
+      {phoneChanges.length > 0 && (
+        <div className="mt-10">
+          <PhoneChanges changes={phoneChanges} />
+        </div>
       )}
 
       <section className="mt-10">

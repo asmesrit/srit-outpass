@@ -168,6 +168,19 @@ Do Test E first, and keep both windows open.
 - [ ] **Deputy Warden 2:** open **Allot Slots**. Tomorrow's group comes first.
 - [ ] Untick one student, pick a time and press the button. Only the ticked students get it.
 
+### Test K2: approving many passes at once (Chief Warden)
+
+- [ ] Take three requests from `TEST201`, `TEST202` and `TEST203` as far as the deputy warden's **Sign & Approve**.
+- [ ] **Chief Warden:** open the dashboard. All three are listed and ticked. Untick one and press **Approve 2 ticked**. Those two passes are issued. The third stays, still unticked.
+- [ ] Tick it and press **Approve all 1**. The list is empty and all three students have their pass.
+
+### Test K3: changing the parent's phone number
+
+- [ ] **Student 1:** open **My Profile**. Under **Parent's Phone**, type a new 10-digit number and press **Send to Chief Warden**. The old number stays as the current one.
+- [ ] **Chief Warden:** the bell shows a notification. On the dashboard, under **Parent Phone Changes**, both numbers are shown. Press **Accept**.
+- [ ] **Student 1:** the new number is now the current one.
+- [ ] Send another number and let the chief warden press **Reject**. The number does not change, and the student is told.
+
 ### Test L: a substitute warden
 
 - [ ] **Deputy Warden 1:** open **Substitute**, choose Deputy Warden 2, set the times from now until a few minutes later, and save.
