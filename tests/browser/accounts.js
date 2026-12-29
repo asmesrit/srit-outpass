@@ -2,7 +2,7 @@
 // node tests/browser/accounts.js <screenshot folder> <admin|signup|import|flow|roles|codes|personal>
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
-const B = "http://localhost:3200", PW = "Outpass-Local-26", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const B = process.env.TEST_SITE || "http://localhost:3200", PW = process.env.TEST_PASSWORD || "Outpass-Local-26", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ok = 0, bad = 0;
 const check = (n, c, i = "") => { c ? ok++ : bad++; console.log((c ? "PASS " : "FAIL ") + n + (!c && i ? "  [" + String(i).slice(0, 400) + "]" : "")); };
 
@@ -10,10 +10,12 @@ async function tab(port, width) {
   const c = spawn("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", ["--headless=new", "--remote-debugging-port=" + port, "--user-data-dir=" + fs.mkdtempSync(path.join(os.tmpdir(), "portal-chrome-")), "--no-first-run", ...(process.env.CHROME_EXTRA ? [process.env.CHROME_EXTRA] : []), "about:blank"], { stdio: "ignore" });
   let t; for (let i = 0; i < 50 && !t; i++) { await sleep(200); try { t = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch {} }
   const ws = new WebSocket(t.find((x) => x.type === "page").webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
-  let id = 0; const w = {}, T = { errors: [] };
+  let id = 0; const w = {}, T = { errors: [] }, open = new Map(); // requests still without an answer
   const send = (method, params = {}) => new Promise((r) => { w[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = (m) => {
     const d = JSON.parse(m.data); if (d.id) return w[d.id](d.result || d);
+    if (d.method === "Network.requestWillBeSent") open.set(d.params.requestId, d.params.request.method + " " + d.params.request.url.split("?")[0]);
+    if (d.method === "Network.loadingFinished" || d.method === "Network.loadingFailed") open.delete(d.params.requestId);
     if (d.method === "Runtime.exceptionThrown") { const e = d.params.exceptionDetails.exception?.description || "exception"; if (!/Force close delete origin|^AbortError/.test(e)) T.errors.push(e); };
     if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") T.errors.push(d.params.args.map((a) => a.value ?? a.description).join(" "));
     if (d.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true });
@@ -32,7 +34,7 @@ async function tab(port, width) {
   T.pick = (label, text) => T.ev(`(()=>{const e=document.querySelector('select[aria-label=${JSON.stringify(label)}]');const o=e&&[...e.options].find(o=>o.text===${JSON.stringify(text)});if(!o)return false;Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,o.value);e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   T.shot = async (n) => fs.writeFileSync(path.join(out, n + ".png"), Buffer.from((await send("Page.captureScreenshot", { captureBeyondViewport: true })).data, "base64"));
   T.fits = () => T.ev("document.documentElement.scrollWidth<=innerWidth");
-  T.login = async (who, home) => { await send("Network.clearBrowserCookies"); await send("Storage.clearDataForOrigin", { origin: B, storageTypes: "indexeddb,local_storage" }); await T.go("/login"); await sleep(400); await T.set("#identifier", who); await T.set("#password", PW); await T.click("Sign in"); const r = await T.wait(`location.pathname===${JSON.stringify(home)} && !!document.querySelector('h1')`, 45000); await sleep(400); return r; };
+  T.login = async (who, home) => { await send("Network.clearBrowserCookies"); await send("Storage.clearDataForOrigin", { origin: B, storageTypes: "indexeddb,local_storage" }); await T.go("/login"); await sleep(400); await T.set("#identifier", who); await T.set("#password", PW); await T.click("Sign in"); const r = await T.wait(`location.pathname===${JSON.stringify(home)} && !!document.querySelector('h1')`, 45000); if (!r) console.log("   " + new Date().toISOString() + " no answer from:", [...open.values()].join(" ; ")); await sleep(400); return r; };
   T.send = send; T.close = () => { ws.close(); c.kill(); };
   return T;
 }
@@ -74,7 +76,7 @@ if (require.main !== module) return;
       await T.click("Remove Ground from Boys Block A"); check("occupied floor protected", await T.sees("6 students are on Ground"));
       await T.click("Remove Ground from Boys Block B"); check("empty floor removed", await T.wait("!document.querySelector('[aria-label=\"Remove Ground from Boys Block B\"]')")); check("hostels: no page errors", !T.errors.length, T.errors.join(" | ")); T.errors.length = 0;
       await T.go("/admin/academics"); await T.set("input[placeholder='e.g. CSE']", "CIVIL"); await T.set("input[placeholder='e.g. CSE A, CSE B']", "CIVIL A, CIVIL B"); await T.click("Add Department"); check("department added", await T.wait("!!document.querySelector('[aria-label=\"Remove class CIVIL B\"]')"));
-      check("tutor pickers", (await T.pick("Tutor", "Test Tutor")) && (await T.pick("Class", "CIVIL A"))); await T.click("Add Assignment"); check("tutor assigned", await T.wait("!!document.querySelector('[aria-label=\"Remove the tutor for CIVIL A, year 1\"]')")); await T.click("Remove class CSE A"); check("used class protected", await T.sees("2 students are in CSE A")); await T.click("Remove class CIVIL B"); check("unused class removed", await T.wait("!document.querySelector('[aria-label=\"Remove class CIVIL B\"]')")); await T.shot("academics"); check("academics: no page errors", !T.errors.length, T.errors.join(" | "));
+      check("tutor pickers", (await T.pick("Tutor", "Test Tutor")) && (await T.pick("Class", "CIVIL A"))); await T.click("Add Assignment"); check("tutor assigned", await T.wait("!!document.querySelector('[aria-label=\"Remove the tutor for CIVIL A, year 1\"]')")); await T.click("Remove class CSE A"); check("used class protected", await T.sees("students are in CSE A")); await T.click("Remove class CIVIL B"); check("unused class removed", await T.wait("!document.querySelector('[aria-label=\"Remove class CIVIL B\"]')")); await T.shot("academics"); check("academics: no page errors", !T.errors.length, T.errors.join(" | "));
     }
     if (mode === "signup") {
       T = await tab(9356, 390);

@@ -227,3 +227,40 @@ An AC or HOD sees only a student's leave requests, not ordinary outpasses. While
 | Database rules | 20 of 20 passed |
 
 **Not tested yet:** pages behind the login on the live site, real Google sign-in and the server PC.
+
+## 10. Testing on the live site, 29 December
+
+**Added**
+
+| Part | What it does |
+|---|---|
+| Test accounts on the live site | 18 staff and 33 students with a separate password that isn't on GitHub. One command removes them and everything they made. See [TESTER_GUIDE.md](TESTER_GUIDE.md) |
+| Clear login messages | Says whether the password is wrong, the connection is slow, or the app has a problem |
+
+**Errors found and fixed**
+
+| Priority | Error | Fixed by |
+|---|---|---|
+| High | When a phone lost its connection and got it back, the page reloaded, so a half-filled leave form was cleared | The page stays as it is |
+| High | The installed app was allowed to keep a leave form PDF, with the family's address and phone numbers, in the phone's storage | It is never stored, like the pass PDF |
+| High | If the connection stalled, the login page said "Signing in..." for ever | It stops after 20 seconds and says why |
+| Medium | A wrong password showed "Firebase: Error (auth/wrong-password)" | It says "Invalid login or password." |
+| Medium | Another website could show the app inside its own page, where a warden could be tricked into pressing a button | Browsers now refuse that |
+| Medium | README.md told developers to run `npm run dev`, which uses the real database | Rewritten |
+| Medium | An old, unneeded script wrote made-up data to the live site | Removed |
+
+**On the live site,** with the test accounts and in Chrome: every login worked, and so did the whole path of an outpass and of a leave form, group call times, approving many at once, a rejected leave, first years, finding a student, the Back button and the Chief Warden. This was done before the fixes above were put live.
+
+- Two groups of checks stopped once because a login got no answer. They passed when run again.
+- One check expected 2 waiting requests and found 3, because of an older request on the live site. The two test requests were then approved one by one.
+
+**Not tested yet:** joining with a real college Google account, scanning with a phone's camera, and the server PC.
+
+**Results on the final code, on the PC**
+
+| Test | Result |
+|---|---|
+| App rules | 55 of 55 passed |
+| Chrome: 18 groups of checks, every role | 589 of 589 passed |
+| Database rules | 20 of 20 passed |
+| Adding and removing the live test accounts | 37 of 37 passed |

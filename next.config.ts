@@ -50,6 +50,11 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [
           { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+          // Other sites can't show the app inside their own page, where a warden
+          // could be tricked into pressing Approve.
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
     ];
@@ -73,6 +78,9 @@ const withPWA = withPWAInit({
   // registration entirely; we don't need any start-url rewriting anyway.
   cacheStartUrl: false,
   dynamicStartUrl: false,
+  // On by default: it reloads the page whenever the phone gets its connection
+  // back, which would clear a half-filled leave form.
+  reloadOnOnline: false,
   // Custom runtimeCaching rules are checked in registration order and run
   // ALONGSIDE the plugin's defaults (extendDefaultRuntimeCaching: true,
   // a top-level option, NOT nested under workboxOptions) rather than
@@ -87,9 +95,10 @@ const withPWA = withPWAInit({
         // cold-start PDF render exceeds that — serving a stale/outdated
         // pass PDF is worse than a failed request here, so this route
         // always hits the network, never the cache. The same goes for the
-        // change marker (a cached answer would hide new changes) and for
-        // signatures (which must not outlive the session on a shared phone).
-        urlPattern: /\/api\/(pdf\/|signature\/|changes|backup).*/,
+        // change marker (a cached answer would hide new changes), and for
+        // signatures and leave forms (which must not outlive the session on
+        // a shared phone).
+        urlPattern: /\/api\/(pdf\/|leave-form\/|signature\/|changes|backup).*/,
         handler: "NetworkOnly",
       },
     ],

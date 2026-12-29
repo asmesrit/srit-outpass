@@ -58,12 +58,7 @@ export default function LoginPage() {
       const roles = await establishSession();
       openWithFullLoad((roles && ROLE_HOME_ROUTES[pickPrimaryRole(roles)]) || "/signup");
     } catch (err) {
-      setError(
-        signInErrorMessage(
-          err,
-          err instanceof Error && err.message ? err.message : "Invalid login or password."
-        )
-      );
+      setError(signInErrorMessage(err, "Invalid login or password."));
       setLoading(null);
     }
   }

@@ -1,11 +1,12 @@
 # Handover: SRIT Outpass
 
-**As of 28 December 2026.** For whoever continues this work: what is finished, what is left, and what to do first.
+**As of 29 December 2026.** For whoever continues this work: what is finished, what is left, and what to do first.
 
 ## 1. Where things stand
 
 - The Outpass app is live at <https://outpass.asmesrit.com>, with everything in section 3.
 - The launch is planned for **31 December 2026**.
+- **Testers are testing the live site** with made-up accounts. See [TESTER_GUIDE.md](TESTER_GUIDE.md). These accounts must be removed before real students start.
 - It is not ready for real students yet. It still needs real accounts, real hostel data and a decision about the Firebase plan.
 - From about April 2027 the app has to run without a developer. [ADMIN_GUIDE.md](ADMIN_GUIDE.md) tells the admin what to do each month and each year.
 
@@ -13,10 +14,10 @@
 
 | Order | Task | Who | Why it matters |
 |---|---|---|---|
-| 1 | Replace the demo accounts on the live site with real ones, with at least two admins | Admin | Must be done **before** any real student data is added |
+| 1 | After the testing, run `npm.cmd run testers:remove -- --yes`. Also turn off the older demo accounts, and add real ones with at least two admins | Project owner and admin | Must be done **before** any real student data is added |
 | 2 | Add the real blocks, floors, departments, classes and staff, then open **App Check** | Admin | Requests can't reach the right people without them. App Check lists what is missing |
 | 3 | Decide on the paid Firebase plan (Blaze) | College | The free plan handles a little under 300 passes a day. The busiest day is 600 to 700 |
-| 4 | Try the live site with one or two real students | Admin | Real Google sign-in has not been tested |
+| 4 | Try the live site with one or two real students | Admin | Google sign-in is switched on for the live address, but joining with a real college account has not been tested |
 | 5 | Set up the server PC and check the backup for 3 nights | College IT and admin | No automatic backup runs until then, and a new year can't be started without one |
 | 6 | Decide who holds the Firebase, Vercel, GitHub and domain accounts | College | The app stops if one of them is closed |
 
@@ -70,7 +71,7 @@ The Gate Pass app also has finished changes that are **only on the project PC**:
 
 **Still to do once on the live site:**
 
-- As the admin, add the AC and HOD accounts on the **Users** page, then choose them on the **Academics** page. **Until this is done, students can't request leave.** Ordinary outpasses still work.
+- As the admin, add the real departments, and the AC and HOD accounts on the **Users** page, then choose them on the **Academics** page. Only the test departments have them now. **Until this is done, students can't request leave.** Ordinary outpasses still work.
 - Add a Chief Warden account. Anyone who was Chief Warden before now shows as Associate Warden.
 - In the Firebase console, delete the unused index on `outpasses` with `status` and `leavingDateTime`. The script only adds indexes.
 
@@ -98,14 +99,17 @@ The Gate Pass app also has finished changes that are **only on the project PC**:
 
 The latest results are at the end of [UPDATES_AND_BACKUP_TEST_REPORT.md](UPDATES_AND_BACKUP_TEST_REPORT.md). How to run the tests is in [tests/README.md](tests/README.md).
 
-**Not tested:** pages behind the login on the live site, real Google sign-in, and the server PC.
+The approval flows were also run on the live site with the test accounts on 29 December 2026.
+
+**Not tested:** joining with a real college Google account, scanning with a phone's camera, and the server PC.
 
 ## 9. Good to know before changing the code
 
-- **Don't run `npm run dev` or `npm run seed:demo`.** They use the real database. Use `START-LOCAL-TEST.cmd`.
+- **Don't run `npm run dev`.** It uses the real database. Use `START-LOCAL-TEST.cmd`.
 - The live database is Firestore **Enterprise** edition. A query without an index still works, but reads the whole collection and uses up the daily limit. Add every new frequent query to `firestore.indexes.json`.
 - Two role ids don't match their names: `chief_warden` is the Associate Warden, and `head_warden` is the Chief Warden.
 - Test accounts are in `scripts/test-accounts.mjs`. After changing them, restart the local app and run `npm run check:logins`.
+- The live test accounts use another password, kept in `TESTER_LOGINS.md` one folder above `web`. Never add that file to GitHub.
 - **The GitHub repository is public** (checked 28 December 2026). Never add keys, `.env.local`, real names or phone numbers. Making it private is recommended.
 - Ask college IT to exclude `*.asmesrit.com` from Sophos HTTPS scanning, or the nightly backup may fail.
 
@@ -114,6 +118,7 @@ The latest results are at the end of [UPDATES_AND_BACKUP_TEST_REPORT.md](UPDATES
 | Guide | Use it to |
 |---|---|
 | [HOW_TO_RUN.md](HOW_TO_RUN.md) | Start the app on a PC. Has every test login |
+| [TESTER_GUIDE.md](TESTER_GUIDE.md) | Test the live site, and remove the test accounts afterwards |
 | [LOCAL_TESTING.md](LOCAL_TESTING.md) | Test each feature step by step |
 | [ADMIN_GUIDE.md](ADMIN_GUIDE.md) | Look after the app without a developer |
 | [LEAVE_FORM_PLAN.md](LEAVE_FORM_PLAN.md) | See how the leave form works |

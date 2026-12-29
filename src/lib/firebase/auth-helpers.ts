@@ -15,6 +15,23 @@ import type { UserRole } from "@/lib/types";
 // successful call with `establishSession()` so the `session` httpOnly cookie
 // (read by `src/lib/auth/session.ts` on the server) gets set.
 
+const SLOW_CONNECTION =
+  "The connection is slow or was lost. Check your internet and try again.";
+const APP_PROBLEM = "The app can't sign you in right now. Try again in a few minutes.";
+const TIME_LIMIT_MS = 20 * 1000;
+
+/** An error whose message is written for the person signing in. */
+class SignInError extends Error {}
+
+/** Without this, a stalled connection would leave "Signing in..." up for ever. */
+function withTimeLimit<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SignInError(SLOW_CONNECTION)), TIME_LIMIT_MS);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
 /** Signs in with a Google account via popup. Pass `hostedDomain` to nudge
  * Google's account chooser toward a specific Google Workspace domain (used
  * by the student onboarding flow, which requires the official college
@@ -64,11 +81,11 @@ export async function signInWithIdentifier(
   password: string
 ): Promise<void> {
   const { resolveLoginEmail } = await import("@/lib/auth/resolveLoginEmail");
-  const result = await resolveLoginEmail(identifier);
+  const result = await withTimeLimit(resolveLoginEmail(identifier));
   if (!result.ok) {
-    throw new Error(result.error);
+    throw new SignInError(result.error);
   }
-  await signInWithEmailAndPassword(auth, result.email, password);
+  await withTimeLimit(signInWithEmailAndPassword(auth, result.email, password));
 }
 
 const INACTIVE_ACCOUNT_MESSAGE = "Your account is inactive. Please contact the admin.";
@@ -91,8 +108,20 @@ export function isInactiveAccountError(err: unknown): boolean {
   );
 }
 
+/** What to tell the person. Never the raw text of a Firebase error. */
 export function signInErrorMessage(err: unknown, fallback: string): string {
-  return isInactiveAccountError(err) ? INACTIVE_ACCOUNT_MESSAGE : fallback;
+  if (isInactiveAccountError(err)) return INACTIVE_ACCOUNT_MESSAGE;
+  if (err instanceof SignInError) return err.message;
+  if (err instanceof FirebaseError) {
+    if (err.code === "auth/network-request-failed") return SLOW_CONNECTION;
+    if (err.code === "auth/too-many-requests") {
+      return "Too many wrong attempts. Wait a few minutes, then try again.";
+    }
+    return fallback;
+  }
+  // The browser reports a request that never arrived as a TypeError. Anything
+  // else went wrong on the server, so don't blame the password.
+  return err instanceof TypeError ? SLOW_CONNECTION : APP_PROBLEM;
 }
 
 /**
@@ -107,7 +136,11 @@ export function signInErrorMessage(err: unknown, fallback: string): string {
  * `null` result to `/signup` to complete onboarding rather than treating it
  * as a login failure.
  */
-export async function establishSession(): Promise<UserRole[] | null> {
+export function establishSession(): Promise<UserRole[] | null> {
+  return withTimeLimit(createSession());
+}
+
+async function createSession(): Promise<UserRole[] | null> {
   const user = auth.currentUser;
   if (!user) {
     throw new Error("No signed-in Firebase user to establish a session for.");

@@ -174,5 +174,5 @@ npm run local
 
 ## Please don't
 
-- **Don't run `npm run dev` or `npm run seed:demo`.** They connect to the **real** data.
+- **Don't run `npm run dev`.** It connects to the **real** data.
 - **Don't share `.env.local`** or any file with `firebase-adminsdk` in its name. They are the keys to the real data.

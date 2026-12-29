@@ -8,10 +8,12 @@
     "test": "node tests/logic.js",
     "local:backup": "node scripts/pretend-backup.mjs",
     "check:logins": "node scripts/check-logins.mjs",
+    "testers:add": "node --use-system-ca --env-file=.env.local scripts/live-testers.mjs add",
+    "testers:check": "node --use-system-ca --env-file=.env.local scripts/check-logins.mjs --live",
+    "testers:remove": "node --use-system-ca --env-file=.env.local scripts/live-testers.mjs remove",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "seed:demo": "node --env-file=.env.local scripts/seed-demo-data.mjs",
     "migrate:roles": "node --env-file=.env.local scripts/migrate-roles.mjs"
   },
   "dependencies": {

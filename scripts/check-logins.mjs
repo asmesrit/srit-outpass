@@ -1,12 +1,21 @@
 // Tries every test account on the app that is running on this PC, and checks
 // that the guides list them all. Start the app first, then run
 // `npm run check:logins` in a second window. It changes nothing.
+// `npm run testers:check` does the same on the live site.
 
 import { readFileSync } from "node:fs";
 import { DEPARTMENTS, FIRST_YEAR_HOD_UID, PASSWORD, STAFF, STUDENTS } from "./test-accounts.mjs";
+import { testerPassword } from "./tester-password.mjs";
 
-const APP = `http://localhost:${process.env.PORT ?? "3000"}`;
-const AUTH = `http://127.0.0.1:${process.env.AUTH_PORT ?? "9099"}`;
+const LIVE = process.argv.includes("--live");
+const APP = LIVE
+  ? "https://outpass.asmesrit.com"
+  : `http://localhost:${process.env.PORT ?? "3000"}`;
+const AUTH = LIVE
+  ? "https://identitytoolkit.googleapis.com"
+  : `http://127.0.0.1:${process.env.AUTH_PORT ?? "9099"}/identitytoolkit.googleapis.com`;
+const API_KEY = LIVE ? process.env.NEXT_PUBLIC_FIREBASE_API_KEY : "local";
+const password = LIVE ? testerPassword() : PASSWORD;
 
 // The first page of each role, and the page with its work.
 const PAGES = {
@@ -32,8 +41,8 @@ const post = (url, body) =>
 /** Signs in as the login page does. Returns what went wrong, or null. */
 async function problemWith({ email, roles, signatureUrl }) {
   const signIn = await post(
-    `${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local`,
-    { email, password: PASSWORD, returnSecureToken: true }
+    `${AUTH}/v1/accounts:signInWithPassword?key=${API_KEY}`,
+    { email, password, returnSecureToken: true }
   );
   const { idToken, error } = await signIn.json();
   if (!idToken) return `can't sign in (${error?.message})`;
@@ -63,7 +72,11 @@ try {
   await fetch(`${APP}/login`);
   await fetch(AUTH);
 } catch {
-  console.error(`The app isn't running at ${APP}. Double-click START-LOCAL-TEST.cmd first.`);
+  console.error(
+    LIVE
+      ? `Can't reach ${APP}. Check the internet connection.`
+      : `The app isn't running at ${APP}. Double-click START-LOCAL-TEST.cmd first.`
+  );
   process.exit(1);
 }
 

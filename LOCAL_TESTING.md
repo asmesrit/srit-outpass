@@ -79,7 +79,7 @@ npm run local
 
 Each deputy warden also has 10 more students: `TEST101` to `TEST110`, `TEST201` to `TEST210` and `TEST301` to `TEST310`. See [HOW_TO_RUN.md](HOW_TO_RUN.md#students-for-each-deputy-warden).
 
-These accounts exist only on your computer. They do not work on the real website.
+These accounts and this password work only on your computer. To test the real website, see [TESTER_GUIDE.md](TESTER_GUIDE.md).
 
 **Tip:** to be two people at once, use a normal Chrome window for one and an Incognito window (**Ctrl + Shift + N**) for the other.
 
@@ -289,6 +289,5 @@ Please note these five things:
 
 ## Please don't
 
-- **Don't run `npm run seed:demo`.** That older command adds demo accounts to the **real** Firebase project.
 - **Don't use `npm run dev` for testing.** It connects to the **real** data.
 - **Don't share the `.env.local` file** or any file with `firebase-adminsdk` in its name. They are the keys to the real data.
