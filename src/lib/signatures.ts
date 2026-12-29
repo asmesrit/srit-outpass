@@ -39,6 +39,15 @@ export function signatureRecord(uid: string, dataUrl: string) {
   };
 }
 
+/** One stored signature as a PNG file, or null if there is none with this id. */
+export async function signaturePng(id: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!/^[\w-]+$/.test(id)) return null;
+  const snap = await adminDb.collection("signatures").doc(id).get();
+  const stored = snap.data() as StoredSignature | undefined;
+  if (!stored) return null;
+  return new Uint8Array(Buffer.from(stored.dataUrl.slice(stored.dataUrl.indexOf(",") + 1), "base64"));
+}
+
 /** Saves a newly drawn signature and points the user's profile at it. */
 export async function saveUserSignature(uid: string, dataUrl: string): Promise<string> {
   const { ref, url, data } = signatureRecord(uid, dataUrl);

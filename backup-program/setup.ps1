@@ -44,6 +44,12 @@ function Invoke-Setup {
     throw "$folder already has other files in it. Choose a new folder."
   }
 
+  # The Gate Pass backup uses the same file names, so never take over its folder.
+  $oldSettings = Join-Path $program 'settings.json'
+  if ((Test-Path -LiteralPath $oldSettings) -and [IO.File]::ReadAllText($oldSettings) -match '"app":\s*"GatePass"') {
+    throw "$folder belongs to the Gate Pass backup. Choose a new folder."
+  }
+
   $second = (Read-Host '  Second folder for a copy, such as a USB drive (press Enter to skip)').Trim().Trim('"')
   if ($second -and -not (Test-Path -LiteralPath $second -PathType Container)) { throw "$second was not found." }
 

@@ -1,6 +1,8 @@
 # Setting up the daily backup on the server PC
 
-This is done **once**. Afterwards the server PC saves all Outpass data every night at 11:59 PM by itself, as an Excel file and a JSON file.
+This is done **once**. Afterwards the server PC saves all Outpass data every night at 11:59 PM by itself, as an Excel file and a JSON file, together with the signature pictures.
+
+The Gate Pass app has its own backup, which runs on the same PC in its own folder. Its setup is the same, with its own key and setup file.
 
 ## Before you start
 
@@ -55,7 +57,8 @@ Two files per night. **Each one holds everything so far.**
 
 Both hold these lists: Passes, Students, Staff, Hostels, Wardens, Substitutes, Departments, First-Year HOD, Tutors, imported students who haven't signed in yet, and invited staff.
 
-- Signature pictures and passwords are not included.
+- Every signature used on a pass or profile is saved once as a picture in the **Signatures** folder. In the JSON file, `/api/signature/NAME` means the picture `NAME.png`.
+- Passwords are not included.
 - Notifications older than 30 days are deleted from the app after each backup, to save space. They are not in the files.
 - Old passes that the admin removes from the app stay in the later backup files.
 - The app has no button for putting a backup back. A developer can do it from the JSON file.
@@ -65,8 +68,9 @@ Both hold these lists: Passes, Students, Staff, Hostels, Wardens, Substitutes, D
 The files hold students' and parents' phone numbers.
 
 - Only administrators of the PC can open the folder. Windows may ask you to press **Continue**.
+- Signatures could be misused, so never share the **Signatures** folder.
 - Keep a second copy on another drive. If the PC's disk fails, passes already removed from the app exist only in these files.
-- The JSON files grow through the year. The app warns the admin when the PC has less than 10 GB free. You can then move older files to another drive, but keep the newest ones.
+- The JSON files grow through the year. The app warns the admin when the PC has less than 10 GB free. You can then move older files to another drive, but keep the newest ones and the **Signatures** folder.
 - Never delete the **Program** folder, and never share the backup key.
 
 ## If something goes wrong
@@ -78,6 +82,7 @@ The admin gets a notification when a night is missed.
 | "Backup missed" in the app | Check that the PC is on and has internet. It tries again every hour |
 | "The site refused the backup key" | Press **Replace Key** on the Daily Backup page, then run the setup again with the same folder |
 | "The site could not be reached" | Check the internet, then ask IT about the Sophos setting above |
+| "The reply was not a picture" | The firewall is probably changing the replies. Ask IT about the Sophos setting above |
 | "The second copy could not be saved" | Connect the second drive again |
 | "The file holds fewer passes than before" | Keep all older files and tell the developer |
 | "Already has other files in it" | Choose a new folder, not one used for something else |

@@ -1,10 +1,12 @@
-# Saves the Outpass app's data as an Excel file and a JSON file. Windows Task
-# Scheduler runs it at 11:59 PM, and every hour in case that run was missed. It
+# Saves the Outpass app's data as an Excel file, a JSON file and the signature
+# pictures. Windows Task Scheduler runs it at 11:59 PM, and every hour in case that run was missed. It
 # needs nothing installed: only the PowerShell 5.1 that comes with Windows.
 #
 #   <folder>\Outpass_2026-12-28.xlsx   for reading, with all the data so far
 #   <folder>\Outpass_2026-12-28.json   the same data as full records, for
 #                                      putting back into a database
+#   <folder>\Signatures               each signature, saved once. The JSON file
+#                                      names them as /api/signature/<file name>
 #   <folder>\Program\data              the passes so far, so that each night
 #                                      only the changes have to be fetched
 #   <folder>\Program\backup.log        what happened
@@ -50,12 +52,22 @@ $key = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Un
     [IO.File]::ReadAllBytes((Join-Path $program 'key.dat')), $null, 'LocalMachine'))
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-function Invoke-Site([string]$query, $body, [int]$tries = 5) {
+# With $pictureFile, saves the reply there instead; $false if there is no such picture.
+function Invoke-Site([string]$query, $body, [int]$tries = 5, [string]$pictureFile = '') {
   for ($try = 1; ; $try++) {
     $web = New-Object Net.WebClient
     $web.Encoding = $utf8
     $web.Headers.Add('Authorization', "Bearer $key")
     try {
+      if ($pictureFile) {
+        $bytes = $web.DownloadData("$($settings.site)/api/backup$query")
+        # Anything but a PNG is a message from a firewall, not the signature.
+        if ($bytes.Length -lt 4 -or $bytes[0] -ne 0x89 -or $bytes[1] -ne 0x50) { throw 'The reply was not a picture.' }
+        # Renamed only once complete, so a power cut can't leave half a picture.
+        [IO.File]::WriteAllBytes("$pictureFile.new", $bytes)
+        Move-Item -LiteralPath "$pictureFile.new" -Destination $pictureFile -Force
+        return $true
+      }
       if ($null -eq $body) { $reply = $web.DownloadString("$($settings.site)/api/backup$query") }
       else {
         $web.Headers.Add('Content-Type', 'application/json; charset=utf-8')
@@ -66,6 +78,7 @@ function Invoke-Site([string]$query, $body, [int]$tries = 5) {
       $cause = $_.Exception.GetBaseException()
       $response = if ($cause -is [Net.WebException]) { $cause.Response } else { $null }
       $code = if ($response) { [int]$response.StatusCode } else { 0 }
+      if ($pictureFile -and $code -eq 404) { return $false }
       if ($code -eq 401) { throw 'The site refused the backup key. Create a new key in the admin panel and run setup again.' }
       if ($try -ge $tries) { throw "The site did not answer properly: $($cause.Message)" }
       Start-Sleep -Seconds (5 * $try * $try)
@@ -239,6 +252,40 @@ function Move-IntoPlace([string]$temp, [string]$ending) {
   $name
 }
 
+# Saves the signatures named in the records that aren't here yet. Returns how
+# many are here and which ones the app doesn't have.
+function Save-Signatures($sheets) {
+  $to = Join-Path $folder 'Signatures'
+  [void][IO.Directory]::CreateDirectory($to)
+  $ids = New-Object 'Collections.Generic.HashSet[string]'
+  foreach ($sheet in $sheets) {
+    foreach ($record in $sheet.records.Values) {
+      foreach ($match in [regex]::Matches($record, '"/api/signature/([\w-]+)"')) { [void]$ids.Add($match.Groups[1].Value) }
+    }
+  }
+  $have = 0
+  $gone = @()
+  foreach ($id in $ids) {
+    $path = Join-Path $to "$id.png"
+    if (-not [IO.File]::Exists($path) -and -not (Invoke-Site "?signature=$id" $null 5 $path)) { $gone += $id; continue }
+    $have++
+  }
+  @{ have = $have; gone = $gone }
+}
+
+# Copies only the signatures the second folder doesn't have yet.
+function Copy-Signatures([string]$to) {
+  $to = Join-Path $to 'Signatures'
+  [void][IO.Directory]::CreateDirectory($to)
+  foreach ($file in [IO.Directory]::EnumerateFiles((Join-Path $folder 'Signatures'), '*.png')) {
+    $copy = Join-Path $to ([IO.Path]::GetFileName($file))
+    if (-not [IO.File]::Exists($copy)) {
+      Copy-Item -LiteralPath $file -Destination "$copy.new" -Force
+      Move-Item -LiteralPath "$copy.new" -Destination $copy -Force
+    }
+  }
+}
+
 function Invoke-Backup {
   [void](New-Item -ItemType Directory -Force -Path $data)
   $info = Invoke-Site '' $null
@@ -261,12 +308,18 @@ function Invoke-Backup {
   $records = $passSheet.records.Count
   [IO.File]::WriteAllText($stateFile, (@{ lastGood = $state.lastGood; coveredTo = $info.now; passes = $passes; records = $records } | ConvertTo-Json), $utf8)
 
+  # After the files, so that a problem with a picture can't hold those up. If it
+  # stops here, the next hourly run goes on with the ones that are left.
+  $signatures = Save-Signatures $sheets
+
   $warnings = @()
+  if ($signatures.gone) { $warnings += "$($signatures.gone.Count) signatures are missing from the app, such as $($signatures.gone[0])." }
   if ($settings.secondFolder) {
     # Copying to a folder that is gone would quietly make a file with its name.
     try {
       if (-not (Test-Path -LiteralPath $settings.secondFolder -PathType Container)) { throw "not found" }
       foreach ($name in $names) { Copy-Item -LiteralPath (Join-Path $folder $name) -Destination $settings.secondFolder -Force }
+      Copy-Signatures $settings.secondFolder
     } catch { $warnings += "The second copy could not be saved in $($settings.secondFolder)." }
   }
   # Only if the copy in Program\data was lost after passes were removed from the app.
@@ -275,14 +328,14 @@ function Invoke-Backup {
   if ($free -lt 10GB) { $warnings += "The backup PC has only $([Math]::Floor($free / 1GB)) GB free. Move older backup files to another drive." }
   foreach ($warning in $warnings) { Write-Log "WARNING $warning" }
 
-  $report = @{ action = 'saved'; file = ($names -join ' and '); passes = $passes; coveredTo = $info.now; computer = $env:COMPUTERNAME }
+  $report = @{ action = 'saved'; file = ($names -join ' and '); passes = $passes; signatures = $signatures.have; coveredTo = $info.now; computer = $env:COMPUTERNAME }
   if ($warnings) { $report.warning = $warnings -join ' ' }
   [void](Invoke-Site '' $report)
 
   # Only now is it finished; until here, the next hourly run starts again.
   [IO.File]::WriteAllText($stateFile, (@{ lastGood = $started.ToString('s'); coveredTo = $info.now; passes = $passes; records = $records } | ConvertTo-Json), $utf8)
   if (Test-Path -LiteralPath $runNowFile) { Remove-Item -LiteralPath $runNowFile -Force }
-  Write-Log "SAVED $($names -join ' and ') with $passes passes"
+  Write-Log "SAVED $($names -join ' and ') with $passes passes and $($signatures.have) signatures"
 }
 
 try {

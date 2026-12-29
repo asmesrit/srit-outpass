@@ -1,7 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
 import { hasAnyRole } from "@/lib/roles";
-import type { StoredSignature } from "@/lib/signatures";
+import { signaturePng } from "@/lib/signatures";
 import type { UserRole } from "@/lib/types";
 
 const APPROVERS: UserRole[] = [
@@ -40,12 +39,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return new Response(null, { status: 304, headers: caching });
   }
 
-  const snap = await adminDb.collection("signatures").doc(id).get();
-  const signature = snap.data() as StoredSignature | undefined;
-  if (!signature) return new Response("Not found", { status: 404 });
+  const png = await signaturePng(id);
+  if (!png) return new Response("Not found", { status: 404 });
 
-  const base64 = signature.dataUrl.slice(signature.dataUrl.indexOf(",") + 1);
-  return new Response(new Uint8Array(Buffer.from(base64, "base64")), {
+  return new Response(png, {
     headers: { ...caching, "Content-Type": "image/png", "X-Content-Type-Options": "nosniff" },
   });
 }

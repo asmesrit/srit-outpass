@@ -15,6 +15,7 @@ export default async function AdminBackupPage() {
     ["Last backup", state.lastSuccessAt ? formatDateTime(state.lastSuccessAt) : "None yet"],
     ["Files", state.file ?? "—"],
     ["Passes saved", state.passes?.toLocaleString("en-IN") ?? "—"],
+    ["Signatures saved", state.signatures?.toLocaleString("en-IN") ?? "—"],
     ["Computer", state.computer ?? "—"],
   ];
 
@@ -23,8 +24,8 @@ export default async function AdminBackupPage() {
       <h1 className="text-2xl font-semibold text-text-primary">Daily Backup</h1>
       <p className="mt-1 text-sm text-text-secondary">
         Every night at 11:59 PM the server PC saves all passes, students and staff twice: as an
-        Excel file to read, and as a JSON file for putting the data back. If the PC was off, it
-        saves them once it is back on.
+        Excel file to read, and as a JSON file for putting the data back. It also saves every
+        signature. If the PC was off, it saves them once it is back on.
       </p>
 
       {late && (

@@ -4,11 +4,13 @@ import { adminDb } from "@/lib/firebase/admin";
 import { BACKUP_SHEETS } from "@/lib/backup/sheets";
 import { backupRef, hasBackupKey, type BackupState } from "@/lib/backup/state";
 import { deleteOldNotifications } from "@/lib/backup/tidy";
+import { signaturePng } from "@/lib/signatures";
 
 // Used only by the backup program on the server PC (backup-program/backup.ps1),
 // which signs in with the backup key instead of a session.
 //   GET                          the list of sheets and the server's time
 //   GET ?sheet=NAME&since=&after=  one page of a sheet
+//   GET ?signature=ID            one signature picture
 //   POST {action}                "saved", "failed" or "tidy"
 
 const json = (body: unknown, status = 200) =>
@@ -30,6 +32,13 @@ export async function GET(request: NextRequest) {
   try {
     if (!(await hasBackupKey(request))) return refused();
     const params = request.nextUrl.searchParams;
+    const signature = params.get("signature");
+    if (signature) {
+      const png = await signaturePng(signature);
+      return png
+        ? new Response(png, { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } })
+        : json({ error: "There is no such signature." }, 404);
+    }
     const name = params.get("sheet");
     if (!name) {
       return json({
@@ -57,6 +66,7 @@ const report = z.discriminatedUnion("action", [
     action: z.literal("saved"),
     file: z.string().max(200),
     passes: z.number().int().nonnegative(),
+    signatures: z.number().int().nonnegative().optional(),
     coveredTo: z.string().refine(isTime),
     computer: z.string().max(100),
     warning: z.string().max(500).optional(),
@@ -94,6 +104,7 @@ export async function POST(request: NextRequest) {
           coveredTo: body.coveredTo < now ? body.coveredTo : now,
           file: body.file,
           passes: body.passes,
+          signatures: body.signatures ?? 0,
           computer: body.computer,
           warning: [lost, body.warning].filter(Boolean).join(" ") || null,
           lastError: null,
