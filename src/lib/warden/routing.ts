@@ -222,7 +222,7 @@ async function hasAssignment(wardenUid: WardenUid, level?: WardenLevel): Promise
 }
 
 /** The passes whose student this warden is responsible for. */
-async function keepForWarden(
+export async function keepForWarden(
   passes: Outpass[],
   wardenUid: WardenUid,
   level?: WardenLevel

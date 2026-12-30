@@ -23,6 +23,16 @@ Please open the app at least once a week, because the reminders are only shown i
 - [ ] On the server PC, open last night's Excel file and check that it opens.
 - [ ] Copy one backup file to a second place, such as a college drive that only you can open.
 
+## To get the passes between two dates
+
+1. Open **Export Passes**, from **Settings** or **All Passes**. Wardens find it on their dashboard.
+2. Choose the start and end dates, then press **Download CSV**. The file opens in Excel.
+
+Passes are chosen by the day the student leaves, and both dates are included, up to one year at a
+time. The Admin and Chief Warden get every block. Other wardens get only their own students. Passes
+already removed from the app are only in the nightly backup files. The file has phone numbers and
+addresses, so keep it private.
+
 ## When a staff member leaves or joins
 
 1. **Users**: add the new person and give them their role.

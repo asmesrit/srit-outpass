@@ -116,6 +116,12 @@ export default async function WardenDashboardPage() {
         Welcome, {user.name}. Here&apos;s what&apos;s waiting{" "}
         {isChief ? "in every block" : "on you"}.
       </p>
+      <Link
+        href="/staff/export"
+        className="mt-2 inline-block text-sm font-semibold text-primary hover:underline"
+      >
+        Export passes to CSV
+      </Link>
 
       <LeaveNotices uid={user.uid} leaves={leaves} />
 

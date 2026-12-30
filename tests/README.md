@@ -16,7 +16,7 @@ All of these use made-up data. None of them touches the live site, unless you se
 1. Make it in any empty folder: `powershell -ExecutionPolicy Bypass -File tests/make-test-copy.ps1 -S C:\some-folder`
 2. Start it: in `C:\some-folder\iso`, set the variable `PORT` to `3200` and run `npm run local`.
 
-Parts of `features.js`: `leave`, `again`, `slots`, `bulk`, `back`, `chief`, `approvers`, `find`.
+Parts of `features.js`: `leave`, `again`, `slots`, `bulk`, `back`, `chief`, `approvers`, `find`, `export`.
 Parts of `accounts.js`: `admin`, `signup`, `import`, `flow`, `roles`, `codes`, `personal`.
 `login.js` tests what the login page says when signing in fails. `phone.js` tests changing the parent's number. `year.js` tests the new academic year: it moves every
 student, so start the test copy again before and after it. Restart the test copy for fresh data between long runs,

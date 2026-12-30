@@ -96,9 +96,9 @@ const withPWA = withPWAInit({
         // pass PDF is worse than a failed request here, so this route
         // always hits the network, never the cache. The same goes for the
         // change marker (a cached answer would hide new changes), and for
-        // signatures and leave forms (which must not outlive the session on
+        // signatures, leave forms and exports (which must not outlive the session on
         // a shared phone).
-        urlPattern: /\/api\/(pdf\/|leave-form\/|signature\/|changes|backup).*/,
+        urlPattern: /\/api\/(pdf\/|leave-form\/|signature\/|changes|backup|export).*/,
         handler: "NetworkOnly",
       },
     ],

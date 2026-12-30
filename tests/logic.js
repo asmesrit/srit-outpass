@@ -16,7 +16,7 @@ function apply(target, patch) {
   }
 }
 const clone = (x) => structuredClone(x);
-const snapOf = (ref) => ({ id: ref.id, ref, exists: ref.path in store, data: () => (ref.path in store ? clone(store[ref.path]) : undefined) });
+const snapOf = (ref) => ({ id: ref.id, ref, exists: ref.path in store, get: (f) => getPath(store[ref.path], f), data: () => (ref.path in store ? clone(store[ref.path]) : undefined) });
 const docRef = (p) => ({
   path: p, id: p.split("/").pop(),
   get: async () => { reads++; if (p === "config/wardenLinks" && !strict) store[p] = { version: JSON.stringify(Object.entries(store).filter(([k]) => /^warden(Assignments|Leaves)\//.test(k))) }; return snapOf(docRef(p)); },
@@ -657,6 +657,26 @@ const tests = {
     store["users/s2"] = { uid: "s2", roles: ["student"], name: "S2", active: true }; as("s2"); await no(P.setPersonalEmail("me@gmail.com"), /belongs/); as("stu"); await yes(P.setPersonalEmail("me@gmail.com")); assert.equal(store["personalEmails/me@gmail.com"].confirmed, true); await yes(P.setPersonalEmail("new@gmail.com")); assert.equal(store["personalEmails/me@gmail.com"], undefined); assert.equal((await F.prepareGoogleSignIn(g("me@gmail.com"))).customToken, undefined); await no(F.prepareGoogleSignIn(g("new@gmail.com")), /isn't confirmed/);
     await yes(P.confirmPersonalEmail(g("new@gmail.com"))); as("dep"); const d = (e) => ({ registerNumber: "1", name: "Stu", phone: "9876543210", parentPhone: "9876543211", className: "A", year: "1", hostelId: "h1", floor: "1", roomNo: "5", personalEmail: e }); await yes(A.correctStudent("stu", d("new@gmail.com"))); assert.equal(store["personalEmails/new@gmail.com"].confirmed, true, "correcting something else keeps it"); await yes(A.correctStudent("stu", d("third@gmail.com"))); assert.equal(store["personalEmails/third@gmail.com"].confirmed, undefined);
     as("tutx"); store["users/tutx"] = { uid: "tutx", roles: ["tutor"], name: "T", active: true }; await yes(P.setPersonalEmail("t@gmail.com")); await no(F.prepareGoogleSignIn(g("t@gmail.com")), /isn't confirmed/); assert.deepEqual(await F.prepareGoogleSignIn(g("nobody@gmail.com")), { ok: true }); assert.equal((await F.prepareGoogleSignIn("bad")).ok, false);
+  },
+  "E1 CSV export: both dates in India time, own students only, safe text": async () => {
+    const { GET } = fresh("app/api/export/route.ts"), at = (d) => new Date(d + ":00+05:30").toISOString();
+    const ask = async (from, to) => { const r = await GET({ nextUrl: new URL("http://a/api/export?from=" + from + "&to=" + to) }); const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await r.arrayBuffer()); return { status: r.status, text, codes: text.split("\r\n").slice(1, -1).map((l) => l.split(",")[0]) }; };
+    const put = (id, when, hostelId, floor, x = {}) => pass(id, x.status ?? "CLOSED_COMPLETED", 1, { leavingDateTime: at(when), studentSnapshot: { name: x.name ?? "Stu", year: "1", className: "CSE-B", hostelId, hostelName: hostelId, floor, parentPhone: "9000000001" }, reason: x.reason ?? "Home" });
+    put("before", "2026-12-29T23:59", "h1", "1"); put("first", "2026-12-30T00:00", "h1", "1"); put("newyear", "2027-01-01T00:10", "h2", "1", { status: "CANCELLED" });
+    put("mid", "2027-01-20T10:00", "h1", "2", { reason: '=HYPERLINK("http://x","a")\nsecond, line', name: "தமிழ்" }); put("last", "2027-02-01T23:59", "h1", "1"); put("after", "2027-02-02T00:00", "h1", "1");
+    as("adm"); const a = await ask("2026-12-30", "2027-02-01"); assert.equal(a.status, 200); assert.deepEqual(a.codes, ["first", "newyear", "mid", "last"]);
+    assert.ok(a.text.startsWith("\uFEFFPass Code,Status,"), "starts so that Excel reads Tamil"); assert.ok(a.text.includes("தமிழ்") && a.text.includes("newyear,Cancelled,") && a.text.includes("2026-12-30 00:00")); assert.ok(a.text.includes(`"'=HYPERLINK(""http://x"",""a"") second, line"`), a.text);
+    // wardens get their own students only, and nothing while a substitute has their work
+    const own = async (who) => { as(who); return (await ask("2026-12-30", "2027-02-01")).codes; }; person("cw", "head_warden"); assert.equal((await own("cw")).length, 4);
+    assert.deepEqual(await own("dep"), ["first", "mid", "last"]); assert.deepEqual(await own("chief"), ["first", "mid", "last"]);
+    store["wardenAssignments/1"].floors = ["2"]; store["wardenAssignments/3"] = { hostelId: "h1", year: "all", wardenUid: "dep2", level: "deputy_warden", floors: ["1"] }; person("dep2", "deputy_warden"); live(); const { GET: G2 } = fresh("app/api/export/route.ts");
+    as("dep"); const only = await (await G2({ nextUrl: new URL("http://a/x?from=2026-12-30&to=2027-02-01") })).text(); assert.ok(only.includes("mid,") && !only.includes("first,") && !only.includes("newyear,"), only);
+    // nobody else, and only sensible dates
+    for (const who of ["stu", "sec", null]) { as(who); assert.equal((await ask("2026-12-30", "2027-02-01")).status, 404, String(who)); }
+    as("adm"); for (const [f, t, re] of [["2027-02-01", "2026-12-30", /before the start/], ["", "2027-01-01", /Choose a start/], ["2027-02-30", "2027-03-05", /Choose a start/], ["2025-01-01", "2026-12-31", /one year/]]) { const r = await ask(f, t); assert.equal(r.status, 400); assert.match(r.text, re); }
+    assert.deepEqual((await ask("2026-06-01", "2026-06-02")).codes, []); assert.equal((await ask("2026-06-01", "2027-05-31")).codes.length, 6);
+    // a failure breaks the download instead of leaving days out
+    const D = adminDb.collection; adminDb.collection = (n) => { if (n === "outpasses") throw new Error("down"); return D(n); }; const log = console.error; console.error = () => {}; try { await assert.rejects(ask("2026-12-30", "2027-02-01")); } finally { adminDb.collection = D; console.error = log; }
   },
 };
 (async () => {

@@ -54,7 +54,15 @@ export default async function AdminPassesPage({
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
       {!before && <AutoRefresh />}
-      <h1 className="text-2xl font-semibold text-text-primary">All Passes</h1>
+      <div className="flex items-baseline justify-between gap-3">
+        <h1 className="text-2xl font-semibold text-text-primary">All Passes</h1>
+        <Link
+          href="/staff/export"
+          className="shrink-0 text-sm font-semibold text-primary hover:underline"
+        >
+          Export to CSV
+        </Link>
+      </div>
       <p className="mt-1 text-sm text-text-secondary">
         Every outpass across every hostel — open one to act on it directly, in any role.
       </p>

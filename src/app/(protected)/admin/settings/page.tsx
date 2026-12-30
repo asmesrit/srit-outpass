@@ -16,6 +16,11 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 const UPKEEP = [
   {
+    href: "/staff/export",
+    title: "Export Passes",
+    text: "Download the passes between any two dates as a CSV file for Excel.",
+  },
+  {
     href: "/admin/check",
     title: "App Check",
     text: "Shows anything that needs to be put right, such as a floor without a warden.",

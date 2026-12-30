@@ -102,7 +102,8 @@ function getNames(): Promise<Map<string, string>> {
   return names;
 }
 
-const PASS_COLUMNS = [
+/** The columns of a pass, the same in the nightly Excel file and the CSV export. */
+export const PASS_COLUMNS = [
   "Pass Code", "Status", "Type", "Student", "Register Number", "Class", "Year", "Hostel",
   "Floor", "Room", "Parent Phone", "Reason", "Requested", "Leaving", "Return By", "Left",
   "Returned", "Late Reason", "Parent Call", "Parent Answer", "Verified By", "Tutor", "Tutor Time",
@@ -114,7 +115,8 @@ const PASS_COLUMNS = [
   "HOD Time", "Deputy Remarks", "Rejected Because",
 ];
 
-async function readPasses(since: string, after: string | null): Promise<SheetPage> {
+/** Returns a function giving a pass's cells, in the order of PASS_COLUMNS. */
+export async function getPassCells(): Promise<(o: Outpass) => string[]> {
   const names = await getNames();
   const nameOf = (uid: string | null | undefined) => (uid ? (names.get(uid) ?? uid) : "");
   const approval = (a: ApprovalRecord | null | undefined) =>
@@ -125,6 +127,31 @@ async function readPasses(since: string, after: string | null): Promise<SheetPag
         ]
       : ["", ""];
 
+  return (o) => {
+    const s = o.studentSnapshot;
+    const ext = o.extensionRequest;
+    const form = o.leaveForm;
+    return [
+      o.passCode, o.status, requestTypeLabel(o), s.name, s.registerNumber, s.className, s.year,
+      s.hostelName, s.floor, s.roomNo, s.parentPhone, o.reason, time(o.createdAt),
+      time(o.leavingDateTime), time(o.enteringDateTimeExpected), time(o.gateExitScan?.scannedAt),
+      time(o.enteringDateTimeActual), o.lateReturnReason, time(o.verificationSlotDateTime),
+      o.verification?.parentResponse, nameOf(o.verification?.verifiedBy),
+      ...approval(o.tutorApproval), ...approval(o.deputyWardenApproval),
+      ...approval(o.chiefWardenApproval),
+      ext && `${ext.status}: ${time(ext.newEnteringDateTimeExpected)}, ${ext.reason}`,
+      o.cancellationReason, time(o.updatedAt),
+      form?.fromDate, form?.toDate, form?.days, form?.classDaysMissed, form?.lecturesMissed,
+      form?.labsMissed, form?.subjects, form?.earlierLeave, form?.attendancePercent,
+      form?.parentName, form?.address, form?.emergencyName, form?.emergencyPhone,
+      form?.transportToCity, form?.transportToDestination, time(o.tutorCalledParentAt),
+      o.tutorRemarks, ...approval(o.acApproval), ...approval(o.hodApproval),
+      o.deputyWardenRemarks, o.rejectionReason,
+    ].map(text);
+  };
+}
+
+async function readPasses(since: string, after: string | null): Promise<SheetPage> {
   let query = adminDb
     .collection("outpasses")
     .where("updatedAt", ">=", since)
@@ -133,30 +160,10 @@ async function readPasses(since: string, after: string | null): Promise<SheetPag
     .limit(PAGE_SIZE);
   if (after) query = query.startAfter(...after.split("|"));
 
+  const cells = await getPassCells();
   return toPage<Outpass>(
     (await query.get()).docs,
-    (o) => {
-      const s = o.studentSnapshot;
-      const ext = o.extensionRequest;
-      const form = o.leaveForm;
-      return [
-        o.passCode, o.status, requestTypeLabel(o), s.name, s.registerNumber, s.className, s.year,
-        s.hostelName, s.floor, s.roomNo, s.parentPhone, o.reason, time(o.createdAt),
-        time(o.leavingDateTime), time(o.enteringDateTimeExpected), time(o.gateExitScan?.scannedAt),
-        time(o.enteringDateTimeActual), o.lateReturnReason, time(o.verificationSlotDateTime),
-        o.verification?.parentResponse, nameOf(o.verification?.verifiedBy),
-        ...approval(o.tutorApproval), ...approval(o.deputyWardenApproval),
-        ...approval(o.chiefWardenApproval),
-        ext && `${ext.status}: ${time(ext.newEnteringDateTimeExpected)}, ${ext.reason}`,
-        o.cancellationReason, time(o.updatedAt),
-        form?.fromDate, form?.toDate, form?.days, form?.classDaysMissed, form?.lecturesMissed,
-        form?.labsMissed, form?.subjects, form?.earlierLeave, form?.attendancePercent,
-        form?.parentName, form?.address, form?.emergencyName, form?.emergencyPhone,
-        form?.transportToCity, form?.transportToDestination, time(o.tutorCalledParentAt),
-        o.tutorRemarks, ...approval(o.acApproval), ...approval(o.hodApproval),
-        o.deputyWardenRemarks, o.rejectionReason,
-      ];
-    },
+    cells,
     (last) => `${last.get("updatedAt")}|${last.id}`
   );
 }
