@@ -11,5 +11,4 @@ import type { OutpassStatus } from "@/lib/types";
 export const REASON_REQUIRED_STATUSES: OutpassStatus[] = [
   "CHIEF_WARDEN_APPROVED",
   "PASS_ISSUED",
-  "OUT",
 ];

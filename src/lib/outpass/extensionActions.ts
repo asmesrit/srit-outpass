@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { saveStep } from "@/lib/outpass/saveStep";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import { EXTENSION_CUTOFF_HOURS, extensionRequestDeadline } from "@/lib/outpass/extension";
@@ -165,20 +166,17 @@ export async function decideExtension(
       outpass.status === "OVERDUE" &&
       Date.parse(newEnteringDateTimeExpected) > Date.now();
 
-    await adminDb
-      .collection("outpasses")
-      .doc(outpassId)
-      .update({
-        extensionRequest: {
-          ...outpass.extensionRequest,
-          status: decision,
-          decidedBy: user.uid,
-          decidedAt: now,
-        },
-        ...(decision === "approved" ? { enteringDateTimeExpected: newEnteringDateTimeExpected } : {}),
-        ...(noLongerOverdue ? { status: "OUT" } : {}),
-        updatedAt: now,
-      });
+    await saveStep(outpass, {
+      extensionRequest: {
+        ...outpass.extensionRequest,
+        status: decision,
+        decidedBy: user.uid,
+        decidedAt: now,
+      },
+      ...(decision === "approved" ? { enteringDateTimeExpected: newEnteringDateTimeExpected } : {}),
+      ...(noLongerOverdue ? { status: "OUT" } : {}),
+      updatedAt: now,
+    });
 
     await notifyUser(outpass.studentId, {
       title: decision === "approved" ? "Extension approved" : "Extension declined",

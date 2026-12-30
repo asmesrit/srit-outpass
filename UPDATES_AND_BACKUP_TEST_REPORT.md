@@ -264,3 +264,27 @@ An AC or HOD sees only a student's leave requests, not ordinary outpasses. While
 | Chrome: 18 groups of checks, every role | 589 of 589 passed |
 | Database rules | 20 of 20 passed |
 | Adding and removing the live test accounts | 37 of 37 passed |
+
+## 11. 1,000 students at once, 30 December
+
+**Errors found and fixed**
+
+| Priority | Error | Fixed by |
+|---|---|---|
+| High | A student already outside could cancel the pass, so the return couldn't be recorded | Refused once the student has left |
+| High | Two people acting on one pass at the same moment both succeeded | The second one is told that the pass changed |
+| High | A new server read the whole waiting list again for every student | They share one load. 300 people with 200 waiting passes now use 200 reads |
+| Medium | Approve all and Allot to all refused more than 300 passes | Up to 2,000, saved in groups |
+| Medium | After New Year, the last digits of a December pass found nothing, and the year used the server's clock | Searches both years, and uses India time |
+
+**Test results on the fixed code**
+
+| Test | Result |
+|---|---|
+| App rules | 60 of 60 passed |
+| Chrome: 18 groups of checks, every role | 589 of 589 passed |
+| Database rules: nobody can open the database directly | 11 of 11 passed |
+| Same-moment actions and break-in attempts | 24 of 24 passed |
+| 1,000 students: login, request, approvals, exit and return | Passed. All were logged in within 2.1 seconds |
+
+**Not tested yet:** the same number of people on the live site, a phone's camera, joining with a real college Google account, and the server PC.

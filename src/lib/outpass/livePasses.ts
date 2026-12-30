@@ -151,6 +151,9 @@ function liveList(options: {
   let passes: Map<string, Outpass> | null = null;
   let period = "";
   let loadedAt = 0;
+  // A server that has just started gets everybody's first request together. They
+  // share one load, or each would read the whole list for itself.
+  let loading: Promise<void> | null = null;
 
   updaters.push((changed) => {
     if (passes) applyChanges(passes, changed, options.belongs);
@@ -161,15 +164,25 @@ function liveList(options: {
     const currentPeriod = options.period?.() ?? "";
 
     if (!passes || period !== currentPeriod || startedAt - loadedAt > FULL_RELOAD_MS) {
-      passes = await loadList(options.load(), options.belongs);
-      period = currentPeriod;
-      loadedAt = startedAt;
+      const joined = loading !== null;
+      loading ??= loadList(options.load(), options.belongs)
+        .then((list) => {
+          passes = list;
+          period = currentPeriod;
+          loadedAt = startedAt;
+        })
+        .finally(() => {
+          loading = null;
+        });
+      await loading;
+      // That load may have started before this person's own last change.
+      if (joined && maxAgeMs === 0) await readChangesNow();
     } else if (maxAgeMs > 0) {
       await readChangesIfOlderThan(maxAgeMs);
     } else {
       await readChangesNow();
     }
-    return [...passes.values()];
+    return [...(passes ?? new Map<string, Outpass>()).values()];
   };
 }
 

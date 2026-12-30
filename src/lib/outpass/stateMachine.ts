@@ -1,3 +1,4 @@
+import { thisYear } from "@/lib/formatDate";
 import type { OutpassStatus } from "@/lib/types";
 
 // Canonical outpass lifecycle state machine.
@@ -20,9 +21,9 @@ import type { OutpassStatus } from "@/lib/types";
 // Decline/reject branches terminate into their CLOSED_* state directly, from
 // whichever of PENDING_SLOT/SLOT_ALLOTTED/PARENT_VERIFIED the request was at
 // when the decline/reject happened.
-// CANCELLED is reachable from every non-terminal status up to OUT. An OVERDUE
-// or RETURNED pass can't be cancelled — that would erase a late return
-// without the explanation the student owes.
+// CANCELLED is reachable from every status before OUT. Once a student has left,
+// only the gate can move the pass on: cancelling it would take them off the
+// list of students outside, and off the overdue list, without coming back.
 // OVERDUE is set on an OUT pass once its return time plus the grace period
 // has passed (see lifecycle.ts), and resolves forward into RETURNED /
 // CLOSED_COMPLETED when the student is scanned back in.
@@ -49,7 +50,7 @@ export const ALLOWED_TRANSITIONS: Record<OutpassStatus, OutpassStatus[]> = {
   DEPUTY_WARDEN_APPROVED: ["CHIEF_WARDEN_APPROVED", "CANCELLED"],
   CHIEF_WARDEN_APPROVED: ["PASS_ISSUED", "CANCELLED"],
   PASS_ISSUED: ["OUT", "OVERDUE", "CANCELLED"],
-  OUT: ["RETURNED", "OVERDUE", "CANCELLED"],
+  OUT: ["RETURNED", "OVERDUE"],
   RETURNED: ["CLOSED_COMPLETED"],
   CLOSED_COMPLETED: [],
   CANCELLED: [],
@@ -85,7 +86,7 @@ export function assertTransition(from: OutpassStatus, to: OutpassStatus): void {
  * e.g. generatePassCode(482) -> "SRIT-2026-000482"
  */
 export function generatePassCode(sequenceNumber: number): string {
-  const year = new Date().getFullYear();
+  const year = thisYear();
   const padded = String(sequenceNumber).padStart(6, "0");
   return `SRIT-${year}-${padded}`;
 }

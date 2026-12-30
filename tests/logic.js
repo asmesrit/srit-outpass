@@ -321,6 +321,32 @@ const tests = {
     as("stu"); assert.equal((await cancelOutpass("late", "x")).ok, false);
     assert.equal((await submitLateReturnReason("late", "bus")).ok, true); assert.equal(status("late"), "CLOSED_COMPLETED");
   },
+  "Z1 once outside, a pass can't be cancelled, and the return is still recorded": async () => {
+    const { recordGateScan } = load("lib/outpass/securityActions.ts"), { cancelOutpass } = load("lib/outpass/studentActions.ts");
+    pass("o", "OUT", 5); pass("ready", "PASS_ISSUED", 5); as("stu"); const r = await cancelOutpass("o", "x"); assert.match(r.error, /already left/); assert.equal(status("o"), "OUT");
+    assert.equal((await cancelOutpass("ready", "")).ok, false); assert.equal((await cancelOutpass("ready", "plans changed")).ok, true); assert.equal(status("ready"), "CANCELLED");
+    as("sec"); assert.equal((await recordGateScan("o", "entry")).ok, true); assert.equal(status("o"), "CLOSED_COMPLETED");
+  },
+  "Z2 a step is refused if the pass has moved on since it was read": async () => {
+    const { saveStep } = load("lib/outpass/saveStep.ts"); pass("p", "DEPUTY_WARDEN_APPROVED", 5); const before = { ...clone(store["outpasses/p"]), id: "p" };
+    store["outpasses/p"].status = "CANCELLED"; await assert.rejects(saveStep(before, { status: "PASS_ISSUED" }), /changed this pass/); assert.equal(status("p"), "CANCELLED");
+  },
+  "Z3 more than 300 at once, in parts; a failed part is reported and the rest is kept": async () => {
+    live(); const A = fresh("lib/outpass/wardenActions.ts"), ids = Array.from({ length: 700 }, (_, i) => "p" + i), put = (st) => ids.forEach((id, i) => pass(id, st, 5, { studentId: "s" + i, studentSnapshot: { name: "S", year: "1", hostelId: "h1", floor: "1" } }));
+    put("PENDING_SLOT"); as("dep"); assert.deepEqual(await A.allotSlots(ids, iso(2)), { ok: true, allotted: 700, skipped: 0 });
+    put("DEPUTY_WARDEN_APPROVED"); as("chief"); assert.deepEqual(await A.approveManyAsAssociateWarden(ids), { ok: true, approved: 700, skipped: 0 }); assert.equal(notes("s699").length, 2);
+    put("DEPUTY_WARDEN_APPROVED"); const run = adminDb.runTransaction; let n = 0; adminDb.runTransaction = (f) => { if (++n === 2) throw new Error("lost"); return run(f); }; const e = console.error; console.error = () => {};
+    const r = await A.approveManyAsAssociateWarden(ids); adminDb.runTransaction = run; console.error = e; assert.match(r.error, /Saved for 300 students/); assert.equal(ids.filter((id) => status(id) === "PASS_ISSUED").length, 300); assert.equal(notes("s0").length, 3); assert.equal(notes("s699").length, 2);
+  },
+  "Z4 New Year: numbers use the year in India, and last year's pass is found by its last digits": async () => {
+    const F = load("lib/formatDate.ts"); assert.equal(F.thisYear(new Date("2026-12-31T18:29:59Z")), 2026); assert.equal(F.thisYear(new Date("2026-12-31T18:30:00Z")), 2027);
+    pass("old", "OUT", 5, { passCode: `SRIT-${F.thisYear() - 1}-000777` }); as("sec"); const r = await load("lib/outpass/staffScan.ts").searchPasses("777"); assert.equal(r.ok, true, r.error); assert.equal(r.passes[0].id, "old");
+  },
+  "Z5 many first requests on a new server share one load of the list": async () => {
+    live(); for (let i = 0; i < 200; i++) pass("p" + i, "PENDING_SLOT", 5); const L = fresh("lib/outpass/livePasses.ts");
+    const [lists, n] = await cost(() => Promise.all(Array.from({ length: 300 }, () => L.getQueuedPasses(25000)))); assert.ok(lists.every((l) => l.length === 200)); assert.ok(n <= 210, n + " reads"); console.log("   300 people, 200 waiting:", n, "reads");
+    const L2 = fresh("lib/outpass/livePasses.ts"), first = L2.getQueuedPasses(25000); pass("mine", "PENDING_SLOT", 5); store["outpasses/mine"].updatedAt = iso(0); assert.ok((await L2.getQueuedPasses()).some((o) => o.id === "mine"), "someone's own change is there"); await first;
+  },
   "4 extension approved after overdue puts pass back to OUT": async () => {
     const { decideExtension } = load("lib/outpass/extensionActions.ts"); as("dep");
     pass("x", "OVERDUE", -3, { extensionRequest: { status: "pending", newEnteringDateTimeExpected: iso(4) } });

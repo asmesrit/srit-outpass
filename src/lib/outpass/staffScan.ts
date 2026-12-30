@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { thisYear } from "@/lib/formatDate";
 import { findOutpassByCode } from "@/lib/outpass/findPass";
 import { getPassesLeavingToday, getQueuedPasses, getRecentGatePasses, PASS_LIST_FIELDS } from "@/lib/outpass/livePasses";
 import { getPassAccess } from "@/lib/outpass/passAccess";
@@ -68,11 +69,13 @@ export async function searchPasses(text: string): Promise<SearchPassesResult> {
     const add = (docs: { id: string; data(): object | undefined }[]) =>
       docs.forEach((doc) => found.set(doc.id, { ...doc.data(), id: doc.id } as Outpass));
 
-    const code = /^\d{1,6}$/.test(term)
-      ? `SRIT-${new Date().getFullYear()}-${term.padStart(6, "0")}`
-      : term.toUpperCase();
-    if (code.startsWith("SRIT-")) {
-      add((await passes.where("passCode", "==", code).limit(1).select(...PASS_LIST_FIELDS).get()).docs);
+    // The last digits alone. Numbers don't start again each year, so the same
+    // digits can't mean two passes, and one from before New Year is found too.
+    const codes = /^\d{1,6}$/.test(term)
+      ? [thisYear(), thisYear() - 1].map((year) => `SRIT-${year}-${term.padStart(6, "0")}`)
+      : [term.toUpperCase()];
+    if (codes[0]!.startsWith("SRIT-")) {
+      add((await passes.where("passCode", "in", codes).select(...PASS_LIST_FIELDS).get()).docs);
     }
     const students = await adminDb
       .collection("users")

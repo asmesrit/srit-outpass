@@ -10,6 +10,7 @@ import { getLeaveRoute } from "@/lib/academics";
 import { daysBetween, leaveDatesProblem, leaveFormSchema } from "@/lib/outpass/leaveForm";
 import { notifyWardensOfRequest } from "@/lib/outpass/notifyWardens";
 import { assertTransition } from "@/lib/outpass/stateMachine";
+import { saveStep } from "@/lib/outpass/saveStep";
 import { reserveNextPassCode } from "@/lib/outpass/sequence";
 import { PRINTABLE_STATUSES } from "@/lib/outpass/printStatuses";
 import { REASON_REQUIRED_STATUSES } from "@/lib/outpass/cancellationStatuses";
@@ -281,6 +282,9 @@ export async function cancelOutpass(outpassId: string, reason?: string): Promise
   }
 
   const currentStatus = data.status as OutpassStatus;
+  if (currentStatus === "OUT" || currentStatus === "OVERDUE") {
+    throw new Error("You have already left, so this pass can't be cancelled. Have it scanned when you return.");
+  }
   assertTransition(currentStatus, "CANCELLED");
 
   const trimmedReason = reason?.trim();
@@ -289,10 +293,10 @@ export async function cancelOutpass(outpassId: string, reason?: string): Promise
   }
 
   const now = new Date().toISOString();
-  await ref.update({
+  await saveStep({ ...data, id: snap.id }, {
     status: "CANCELLED" satisfies OutpassStatus,
     // A pass can be cancelled after it's already been sent to the print
-    // shop (PASS_ISSUED/OUT are both cancellable) — clear any pending/
+    // shop (PASS_ISSUED is cancellable) — clear any pending/
     // in-flight print request so it doesn't linger in the print shop's
     // queue, or get marked "printed" (with a false notification to the
     // student) for a pass that no longer exists.

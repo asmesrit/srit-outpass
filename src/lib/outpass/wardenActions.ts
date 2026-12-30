@@ -7,11 +7,12 @@ import { formatDateTime, isPastTime } from "@/lib/formatDate";
 import { needsTutor } from "@/lib/outpass/leave";
 import { assertTransition, canTransition } from "@/lib/outpass/stateMachine";
 import { inPlace, signDecision } from "@/lib/outpass/approvals";
+import { saveStep } from "@/lib/outpass/saveStep";
 import { coversAllBlocks } from "@/lib/roles";
 import { getWardenUidsFor, isWardenResponsibleFor } from "@/lib/warden/routing";
 import type { StudentPlace, WardenLevel } from "@/lib/warden/coverage";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
-import type { Outpass, UserProfile } from "@/lib/types";
+import type { Outpass, OutpassStatus, UserProfile } from "@/lib/types";
 
 // Server actions for the deputy warden -> associate warden approval chain, plus
 // the slot-allotment and manual-parent-verification steps that precede it.
@@ -69,8 +70,44 @@ async function placeOf(outpass: Outpass): Promise<StudentPlace> {
   return { hostelId, year: s.year, floor: s.floor };
 }
 
-// Enough for a whole hostel leaving on one day. Each transaction may change 500.
-const MAX_AT_ONCE = 300;
+// Every student of the college on one day.
+const MAX_AT_ONCE = 2000;
+// How many are saved together. A longer list is saved in several parts.
+const GROUP_SIZE = 300;
+
+interface SavedGroup {
+  studentIds: string[];
+  /** Why some were left out. */
+  problem: string;
+}
+
+/**
+ * Saves a long list part by part, telling each part's students straight away. If
+ * a later part fails, the earlier ones stay saved and the message says how many.
+ */
+async function saveInGroups(
+  ids: string[],
+  save: (group: string[]) => Promise<SavedGroup>,
+  message: Parameters<typeof notifyUsers>[1]
+): Promise<number> {
+  let saved = 0;
+  let problem = "";
+  for (let i = 0; i < ids.length; i += GROUP_SIZE) {
+    let group: SavedGroup;
+    try {
+      group = await save(ids.slice(i, i + GROUP_SIZE));
+    } catch (err) {
+      if (saved === 0) throw err;
+      console.error("saveInGroups: a later part failed", err);
+      throw new Error(`Saved for ${saved} students, but not for the rest. Refresh the page and do the rest again.`);
+    }
+    saved += group.studentIds.length;
+    problem ||= group.problem;
+    if (group.studentIds.length > 0) await notifyUsers([...new Set(group.studentIds)], message);
+  }
+  if (saved === 0) throw new Error(problem);
+  return saved;
+}
 
 export type AllotSlotsResult =
   | { ok: true; allotted: number; skipped: number }
@@ -99,8 +136,8 @@ export async function allotSlots(
     const slot = new Date(slotDateTime).toISOString();
     const anyBlock = coversAllBlocks(user);
 
-    const { studentIds, problem } = await adminDb.runTransaction(async (tx) => {
-      const snaps = await tx.getAll(...ids.map((id) => adminDb.collection("outpasses").doc(id)));
+    const saveGroup = (group: string[]) => adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...group.map((id) => adminDb.collection("outpasses").doc(id)));
       let problem = "";
       const ready: Outpass[] = [];
       for (const snap of snaps) {
@@ -125,14 +162,12 @@ export async function allotSlots(
       }
       return { studentIds: ready.map((o) => o.studentId), problem };
     });
-    if (studentIds.length === 0) throw new Error(problem);
-
-    await notifyUsers([...new Set(studentIds)], {
+    const allotted = await saveInGroups(ids, saveGroup, {
       title: "Verification slot allotted",
       body: `Your parent verification call is scheduled for ${formatDateTime(slot)}.`,
       data: { url: "/student" },
     });
-    return { ok: true, allotted: studentIds.length, skipped: ids.length - studentIds.length };
+    return { ok: true, allotted, skipped: ids.length - allotted };
   } catch (err) {
     return {
       ok: false,
@@ -180,7 +215,7 @@ export async function markVerified(
     }
 
     const now = new Date().toISOString();
-    let finalStatus = target;
+    let finalStatus: OutpassStatus = target;
     if (decision === "declined") {
       // Validate the full hop (PARENT_DECLINED -> CLOSED_DECLINED) but only
       // ever persist the final resulting status.
@@ -188,19 +223,16 @@ export async function markVerified(
       finalStatus = "CLOSED_DECLINED";
     }
 
-    await adminDb
-      .collection("outpasses")
-      .doc(outpassId)
-      .update({
-        status: finalStatus,
-        verification: {
-          ...outpass.verification,
-          verifiedBy: user.uid,
-          verifiedAt: now,
-          parentResponse: decision === "approved" ? "approved" : "declined",
-        },
-        updatedAt: now,
-      });
+    await saveStep(outpass, {
+      status: finalStatus,
+      verification: {
+        ...outpass.verification,
+        verifiedBy: user.uid,
+        verifiedAt: now,
+        parentResponse: decision === "approved" ? "approved" : "declined",
+      },
+      updatedAt: now,
+    });
 
     if (decision === "approved") {
       // Parent verification alone unblocks the deputy warden now — notify
@@ -277,7 +309,7 @@ export async function approveAsDeputyWarden(
 
     const approval = await signDecision(user);
 
-    await adminDb.collection("outpasses").doc(outpassId).update({
+    await saveStep(outpass, {
       status: "DEPUTY_WARDEN_APPROVED",
       deputyWardenApproval: isTheirs ? approval : inPlace(approval, user),
       updatedAt: approval.at,
@@ -327,7 +359,7 @@ export async function approveAsAssociateWarden(outpassId: string): Promise<Actio
 
     const approval = await signDecision(user);
 
-    await adminDb.collection("outpasses").doc(outpassId).update({
+    await saveStep(outpass, {
       status: "PASS_ISSUED",
       chiefWardenApproval: isTheirs ? approval : inPlace(approval, user),
       updatedAt: approval.at,
@@ -365,8 +397,8 @@ export async function approveManyAsAssociateWarden(outpassIds: string[]): Promis
     const approval = await signDecision(user);
     const anyBlock = coversAllBlocks(user);
 
-    const { studentIds, problem } = await adminDb.runTransaction(async (tx) => {
-      const snaps = await tx.getAll(...ids.map((id) => adminDb.collection("outpasses").doc(id)));
+    const saveGroup = (group: string[]) => adminDb.runTransaction(async (tx) => {
+      const snaps = await tx.getAll(...group.map((id) => adminDb.collection("outpasses").doc(id)));
       let problem = "";
       const ready: { outpass: Outpass; isTheirs: boolean }[] = [];
       for (const snap of snaps) {
@@ -389,14 +421,12 @@ export async function approveManyAsAssociateWarden(outpassIds: string[]): Promis
       }
       return { studentIds: ready.map((r) => r.outpass.studentId), problem };
     });
-    if (studentIds.length === 0) throw new Error(problem);
-
-    await notifyUsers([...new Set(studentIds)], {
+    const approved = await saveInGroups(ids, saveGroup, {
       title: "Outpass approved!",
       body: "Your outpass is approved! Download your pass.",
       data: { url: "/student" },
     });
-    return { ok: true, approved: studentIds.length, skipped: ids.length - studentIds.length };
+    return { ok: true, approved, skipped: ids.length - approved };
   } catch (err) {
     return {
       ok: false,

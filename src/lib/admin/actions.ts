@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth/session";
 import { adminAuth, adminDb } from "@/lib/firebase/admin";
 import { toActionResult, type ActionResult } from "@/lib/admin/result";
 import { listDepartments, resolveClass } from "@/lib/departments";
+import { fromInputValue, toInputValue } from "@/lib/formatDate";
 import { listHostels } from "@/lib/hostels";
 import { syncPassLifecycle } from "@/lib/outpass/lifecycle";
 import { STAFF_ROLES } from "@/lib/roles";
@@ -320,8 +321,7 @@ export async function getInsightsSummary(): Promise<InsightsSummary> {
   const passes = adminDb.collection("outpasses");
   const countOf = async (query: Query) => (await query.count().get()).data().count;
 
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  const monthStart = fromInputValue(`${toInputValue().slice(0, 7)}-01T00:00`)!;
   const hostels = await listHostels();
   const hostelNames = [...new Set(hostels.map((h) => h.name))];
 

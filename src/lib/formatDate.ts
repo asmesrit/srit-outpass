@@ -87,6 +87,11 @@ export function fromInputValue(value: string): string | null {
   return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
+/** The year in IST. The server's own clock is still in last year until 5:30 am on 1 January. */
+export function thisYear(now: Date = new Date()): number {
+  return Number(toInputValue(now).slice(0, 4));
+}
+
 /** The calendar day in IST, e.g. "2026-12-29". */
 export function dayKey(iso: string): string {
   return toInputValue(new Date(iso)).slice(0, 10);

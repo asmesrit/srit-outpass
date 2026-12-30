@@ -1,6 +1,6 @@
 # Leave Form (HL2)
 
-**Status:** built and tested on the project PC with made-up data. Not live yet.
+**Status:** live since 28 December 2026. Students can request leave once the admin has chosen the ACs and HODs.
 
 **Aim:** a student who takes leave on a working day fills in the college's HL2 form inside the Outpass app. The outpass goes with it as one request, so nothing is carried around on paper.
 

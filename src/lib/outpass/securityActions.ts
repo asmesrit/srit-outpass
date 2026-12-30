@@ -1,11 +1,11 @@
 "use server";
 
 import { requireRole } from "@/lib/auth/session";
-import { adminDb } from "@/lib/firebase/admin";
 import { formatDateTime } from "@/lib/formatDate";
 import { notifyUser, notifyUsers } from "@/lib/notifications";
 import { findOutpassByCode } from "@/lib/outpass/findPass";
 import { isUnresolvedLateReturn } from "@/lib/outpass/lateness";
+import { saveStep } from "@/lib/outpass/saveStep";
 import { assertTransition } from "@/lib/outpass/stateMachine";
 import { getTutorUidsForClass } from "@/lib/tutor/routing";
 import type { GateScan, OutpassStatus } from "@/lib/types";
@@ -95,10 +95,8 @@ export async function recordGateScan(
     hostelGateId: "main",
   };
 
-  const ref = adminDb.collection("outpasses").doc(id);
-
   if (direction === "exit") {
-    await ref.update({
+    await saveStep(outpass, {
       status: targetStatus,
       gateExitScan: scan,
       updatedAt: now,
@@ -111,7 +109,7 @@ export async function recordGateScan(
       status: "RETURNED",
       enteringDateTimeActual: now,
     });
-    await ref.update({
+    await saveStep(outpass, {
       status: (isLate ? "RETURNED" : "CLOSED_COMPLETED") satisfies OutpassStatus,
       gateEntryScan: scan,
       enteringDateTimeActual: now,

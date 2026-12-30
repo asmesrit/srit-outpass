@@ -2,6 +2,7 @@
 
 import { requireRole } from "@/lib/auth/session";
 import { adminDb } from "@/lib/firebase/admin";
+import { saveStep } from "@/lib/outpass/saveStep";
 import { notifyUser } from "@/lib/notifications";
 import { isTerminalStatus } from "@/lib/outpass/stateMachine";
 import { needsTutor } from "@/lib/outpass/leave";
@@ -88,7 +89,7 @@ export async function adminOverrideApprove(outpassId: string): Promise<ActionRes
       updates.chiefWardenApproval = adminApproval;
     }
 
-    await ref.update(updates);
+    await saveStep(outpass, updates);
 
     await notifyUser(outpass.studentId, {
       title: "Outpass approved!",
