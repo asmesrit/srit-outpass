@@ -10,13 +10,6 @@ export function Footer() {
             <span className="font-medium text-text-primary">SNR Sons Trust</span> institution.
           </p>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <p className="text-xs text-text-secondary">Designed &amp; developed by students of</p>
-          {/* eslint-disable-next-line @next/next/no-img-element -- simple static logo, varying aspect ratio */}
-          <img src="/logos/asme.png" alt="ASME SRIT Student Section" className="h-7 w-auto object-contain" />
-          {/* eslint-disable-next-line @next/next/no-img-element -- simple static logo, varying aspect ratio */}
-          <img src="/logos/hive.png" alt="HIVE — Hub for Innovation and Entrepreneurship" className="h-5 w-auto object-contain" />
-        </div>
       </div>
     </footer>
   );
